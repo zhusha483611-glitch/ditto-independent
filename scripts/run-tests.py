@@ -8,6 +8,7 @@ the harnesses do not replace interactive MFC/clipboard integration testing.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import shlex
@@ -51,13 +52,25 @@ def discover():
     return cases
 
 
-def run(command, env=None):
+def run(command, env=None, captured_output=None):
     display = subprocess.list2cmdline(command) if WINDOWS else shlex.join(command)
-    print("  + " + display, flush=True)
-    subprocess.run(command, cwd=ROOT, env=env, check=True)
+    if captured_output is None:
+        print("  + " + display, flush=True)
+        subprocess.run(command, cwd=ROOT, env=env, check=True)
+        return
+
+    captured_output.append("  + " + display + "\n")
+    completed = subprocess.run(
+        command, cwd=ROOT, env=env, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, text=True, errors="replace", check=False,
+    )
+    if completed.stdout:
+        captured_output.append(completed.stdout)
+    if completed.returncode:
+        raise subprocess.CalledProcessError(completed.returncode, command, output=completed.stdout)
 
 
-def run_cpp(source, args):
+def run_cpp(source, args, captured_output=None):
     directory = args.build_dir / source.stem
     directory.mkdir(parents=True, exist_ok=True)
     binary = directory / (source.stem + (".exe" if WINDOWS else ""))
@@ -93,11 +106,11 @@ def run_cpp(source, args):
         environment["PATH"] = str(triplet / "bin") + os.pathsep + environment.get("PATH", "")
         output = tempfile.mkdtemp(prefix="parity-", dir=directory)
         test_args = [str(ROOT / "Debug/Language"), str(ROOT / "Debug/Themes"), output]
-    run(command)
-    run([str(binary)] + test_args, env=environment)
+    run(command, captured_output=captured_output)
+    run([str(binary)] + test_args, env=environment, captured_output=captured_output)
 
 
-def run_case(source, args):
+def run_case(source, args, captured_output=None):
     if source.name in HARNESSES:
         runner = ROOT / HARNESSES[source.name]
         if not runner.is_file():
@@ -107,13 +120,23 @@ def run_case(source, args):
             command.append("--wire-only")
         elif args.sanitize:
             command.append("--sanitize")
-        run(command)
+        run(command, captured_output=captured_output)
     elif source.suffix == ".py":
         # These scripts compile their own extracted C++ bodies. They currently
         # have no sanitizer CLI; do not pretend --sanitize instruments them.
-        run([sys.executable, str(source)])
+        run([sys.executable, str(source)], captured_output=captured_output)
     else:
-        run_cpp(source, args)
+        run_cpp(source, args, captured_output=captured_output)
+
+
+def execute_case(source, args, capture_output):
+    output = [] if capture_output else None
+    started = time.monotonic()
+    try:
+        run_case(source, args, captured_output=output)
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        return "FAIL", time.monotonic() - started, output or [], error
+    return "PASS", time.monotonic() - started, output or [], None
 
 
 def main():
@@ -121,9 +144,13 @@ def main():
     parser.add_argument("--list", action="store_true", help="list every test and its platform assignment")
     parser.add_argument("--sanitize", action="store_true", help="enable ASan/UBSan in Linux C++ and dedicated harness builds")
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build/tests")
+    parser.add_argument("--jobs", type=int, default=1,
+                        help="run up to this many independent test cases concurrently (default: 1)")
     parser.add_argument("--vcpkg-installed-dir", type=Path, default=ROOT / "vcpkg_installed",
                         help="vcpkg installed root containing x64-windows (Windows XML tests)")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
     if WINDOWS and args.sanitize:
         parser.error("--sanitize is supported by the Linux job only")
     args.build_dir = args.build_dir.resolve()
@@ -142,29 +169,56 @@ def main():
         print(f"Running tests on {'Windows' if WINDOWS else 'Linux'} from {ROOT}", flush=True)
         if args.sanitize:
             print("ASan/UBSan enabled for C++ tests and clipboard/wire harnesses; standalone Python harnesses retain their own compiler flags.", flush=True)
-        results = []
+        results = {}
         start = time.monotonic()
-        for source, mode in cases:
-            label = str(source.relative_to(ROOT))
-            if mode.startswith("deferred-to-"):
-                print(f"DEFERRED {label}: {mode} (covered by the other CI platform)", flush=True)
-                results.append((label, "DEFERRED"))
-                continue
-            print(f"\nRUN {label}: {mode}", flush=True)
-            try:
-                run_case(source, args)
-            except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-                print(f"FAIL {label}: {error}", file=sys.stderr, flush=True)
-                results.append((label, "FAIL"))
-            else:
-                print(f"PASS {label}", flush=True)
-                results.append((label, "PASS"))
+        if args.jobs == 1:
+            for source, mode in cases:
+                label = str(source.relative_to(ROOT))
+                if mode.startswith("deferred-to-"):
+                    print(f"DEFERRED {label}: {mode} (covered by the other CI platform)", flush=True)
+                    results[label] = ("DEFERRED", None)
+                    continue
+                print(f"\nRUN {label}: {mode}", flush=True)
+                result, duration, _, error = execute_case(source, args, capture_output=False)
+                if error:
+                    print(f"FAIL {label}: {error} ({duration:.1f}s)", file=sys.stderr, flush=True)
+                else:
+                    print(f"PASS {label} ({duration:.1f}s)", flush=True)
+                results[label] = (result, duration)
+        else:
+            futures = {}
+            with ThreadPoolExecutor(max_workers=args.jobs) as executor:
+                for source, mode in cases:
+                    label = str(source.relative_to(ROOT))
+                    if mode.startswith("deferred-to-"):
+                        results[label] = ("DEFERRED", None)
+                        continue
+                    print(f"\nRUN {label}: {mode}", flush=True)
+                    futures[label] = executor.submit(execute_case, source, args, True)
+
+                # Consume results in discovery order for stable logs and summaries.
+                for source, mode in cases:
+                    label = str(source.relative_to(ROOT))
+                    if mode.startswith("deferred-to-"):
+                        print(f"DEFERRED {label}: {mode} (covered by the other CI platform)", flush=True)
+                        continue
+                    result, duration, output, error = futures[label].result()
+                    for chunk in output:
+                        print(chunk, end="" if chunk.endswith("\n") else "\n", flush=True)
+                    if error:
+                        print(f"FAIL {label}: {error} ({duration:.1f}s)", file=sys.stderr, flush=True)
+                    else:
+                        print(f"PASS {label} ({duration:.1f}s)", flush=True)
+                    results[label] = (result, duration)
         print("\nTest summary", flush=True)
-        for label, result in results:
-            print(f"{result:8} {label}", flush=True)
-        failed = sum(result == "FAIL" for _, result in results)
-        passed = sum(result == "PASS" for _, result in results)
-        deferred = sum(result == "DEFERRED" for _, result in results)
+        for source, _ in cases:
+            label = str(source.relative_to(ROOT))
+            result, duration = results[label]
+            timing = f" ({duration:.1f}s)" if duration is not None else ""
+            print(f"{result:8} {label}{timing}", flush=True)
+        failed = sum(result == "FAIL" for result, _ in results.values())
+        passed = sum(result == "PASS" for result, _ in results.values())
+        deferred = sum(result == "DEFERRED" for result, _ in results.values())
         print(f"{passed} passed, {failed} failed, {deferred} deferred; {time.monotonic() - start:.1f}s", flush=True)
         return 1 if failed else 0
     except (OSError, RuntimeError) as error:

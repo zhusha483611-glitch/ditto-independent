@@ -10,7 +10,10 @@ param(
   [string]$Configuration = 'Release',
   [string]$RepoRoot = (Split-Path $PSScriptRoot -Parent),
   [string]$VcpkgRoot = $env:VCPKG_ROOT,
-  [string]$InstalledDir = (Join-Path $RepoRoot 'vcpkg_installed')
+  [string]$InstalledDir = (Join-Path $RepoRoot 'vcpkg_installed'),
+  [ValidateRange(1, 64)]
+  [int]$MaxNodeCount = [Environment]::ProcessorCount,
+  [switch]$SkipDependencyInstall
 )
 
 Set-StrictMode -Version Latest
@@ -67,11 +70,13 @@ $env:VCPKG_DEFAULT_HOST_TRIPLET = 'x64-windows'
 
 Push-Location $RepoRoot
 try {
-  Invoke-NativeCommand $vcpkg @(
-    'install', '--triplet=x64-windows',
-    ('--x-manifest-root={0}' -f $RepoRoot),
-    ('--x-install-root={0}' -f $InstalledDir)
-  )
+  if (-not $SkipDependencyInstall) {
+    Invoke-NativeCommand $vcpkg @(
+      'install', '--triplet=x64-windows',
+      ('--x-manifest-root={0}' -f $RepoRoot),
+      ('--x-install-root={0}' -f $InstalledDir)
+    )
+  }
   # Installs the MSBuild import; setting VcpkgRoot alone does not add it.
   Invoke-NativeCommand $vcpkg @('integrate', 'install')
 
@@ -80,7 +85,7 @@ try {
   $vcpkgProperty = $VcpkgRoot.Replace('\', '/').TrimEnd('/') + '/'
   $installedProperty = $InstalledDir.Replace('\', '/').TrimEnd('/') + '/'
   $arguments = @(
-    'CP_Main_10.sln', '/m', '/nologo', '/verbosity:minimal',
+    'CP_Main_10.sln', ('/m:{0}' -f $MaxNodeCount), '/nologo', '/verbosity:minimal',
     ('/p:Configuration={0}' -f $Configuration), '/p:Platform=x64',
     '/p:PlatformToolset=v143', '/p:WindowsTargetPlatformVersion=10.0',
     '/p:VcpkgEnabled=true', '/p:VcpkgEnableManifest=true',

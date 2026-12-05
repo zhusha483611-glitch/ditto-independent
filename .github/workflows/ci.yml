@@ -41,6 +41,7 @@ jobs:
       DITTO_VCPKG_ROOT: ${{ github.workspace }}/.ci/vcpkg
       VCPKG_DEFAULT_TRIPLET: x64-windows
       VCPKG_DISABLE_METRICS: '1'
+      VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.ci/vcpkg-binary-cache,readwrite'
     defaults:
       run:
         shell: pwsh
@@ -48,7 +49,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - if: matrix.configuration == 'Release'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
@@ -59,8 +61,10 @@ jobs:
           arch: x64
           vsversion: '2022'
       - name: Check project source registration
+        if: matrix.configuration == 'Release'
         run: ./scripts/check-vcxproj-consistency.ps1
       - name: Check resource IDs
+        if: matrix.configuration == 'Release'
         run: ./scripts/check-resource-ids.ps1
       - name: Read pinned vcpkg revision
         id: manifest
@@ -76,7 +80,23 @@ jobs:
           path: .ci/vcpkg
           # Versioned ports refer to older Git trees, so a shallow clone is insufficient.
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
+      - name: Record the MSVC toolset version
+        id: msvc
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:VCToolsVersion)) {
+            throw 'Visual C++ toolset version is unavailable.'
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$env:VCToolsVersion" -Encoding utf8
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .ci/vcpkg-binary-cache
+          key: vcpkg-binary-${{ runner.os }}-x64-windows-${{ steps.manifest.outputs.baseline }}-${{ steps.msvc.outputs.version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          restore-keys: |
+            vcpkg-binary-${{ runner.os }}-x64-windows-
       - name: Bootstrap and restore dependencies
         run: |
           $env:VCPKG_ROOT = $env:DITTO_VCPKG_ROOT
@@ -87,9 +107,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'vcpkg dependency restore failed.' }
       - name: Run all native Windows tests
         if: matrix.configuration == 'Release'
-        run: python scripts/run-tests.py --vcpkg-installed-dir vcpkg_installed
+        run: python scripts/run-tests.py --vcpkg-installed-dir vcpkg_installed --jobs 2
       - name: Compile the complete Windows solution
-        run: ./scripts/build-windows.ps1 -Configuration '${{ matrix.configuration }}' -VcpkgRoot "$env:DITTO_VCPKG_ROOT"
+        run: ./scripts/build-windows.ps1 -Configuration '${{ matrix.configuration }}' -VcpkgRoot "$env:DITTO_VCPKG_ROOT" -SkipDependencyInstall -MaxNodeCount 2
       - name: Package and verify the unsigned portable application
         if: matrix.configuration == 'Release'
         run: ./scripts/package-windows.ps1
