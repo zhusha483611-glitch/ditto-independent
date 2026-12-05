@@ -71,7 +71,7 @@ Windows 执行 11 项、明确延后 3 项至 Linux。延后的测试不算通�
 
 工程默认工具集为 `v145`；Windows 2022 runner 的 VS2022 构建使用全局
 `/p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0`，不改工程本身的开发默认值。
-vcpkg checkout 与 `vcpkg.json` 的 `builtin-baseline` 一致，依赖仅为现有的
+vcpkg checkout 与 `vcpkg.json` 的 `builtin-baseline` 一致，并获取完整 Git 历史供版本化 port 读取旧 tree；依赖仅为现有的
 zlib、tinyxml2。Actions 固定到验证过的提交 SHA。
 
 普通 push/PR 使用只读仓库权限，不需要额外 secrets。标签发布 job 才获得
