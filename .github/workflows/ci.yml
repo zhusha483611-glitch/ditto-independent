@@ -78,9 +78,8 @@ jobs:
           repository: microsoft/vcpkg
           ref: ${{ steps.manifest.outputs.baseline }}
           path: .ci/vcpkg
-          # Versioned ports refer to older Git trees, so a shallow clone is insufficient.
+          # Versioned ports check out historical trees, so keep their blobs available locally.
           fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
       - name: Record the MSVC toolset version
         id: msvc
