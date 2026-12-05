@@ -928,6 +928,7 @@
     <ClInclude Include="src\sqlite\sqlite3mc_amalgamation.h">
       <Filter>src\sqlite</Filter>
     </ClInclude>
+    <ClInclude Include="$(DittoVersionHeader)" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="src\CreateQRCodeImage.h">
       <Filter>src</Filter>

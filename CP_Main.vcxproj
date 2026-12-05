@@ -175,6 +175,11 @@
   <PropertyGroup Label="Vcpkg">
     <VcpkgEnableManifest>true</VcpkgEnableManifest>
   </PropertyGroup>
+  <PropertyGroup>
+    <DittoVersionPython Condition="'$(DittoVersionPython)'==''">python</DittoVersionPython>
+    <DittoVersionDir>$(IntDir)release-version\$(Platform)\$(Configuration)</DittoVersionDir>
+    <DittoVersionHeader>$(DittoVersionDir)\Version.generated.h</DittoVersionHeader>
+  </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
       <Optimization>MaxSpeed</Optimization>
@@ -259,7 +264,7 @@
     </ClCompile>
     <Link>
       <AdditionalDependencies>ws2_32.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;Winmm.lib;Version.lib;$(Configuration)64\EncryptDecrypt.lib;Shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <OutputFile>release64\Ditto.exe</OutputFile>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <GenerateDebugInformation>true</GenerateDebugInformation>
@@ -432,7 +437,7 @@
     </ClCompile>
     <Link>
       <AdditionalDependencies>ws2_32.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;Winmm.lib;Pdh.lib;Version.lib;$(Configuration)64\\EncryptDecrypt.lib;Shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <OutputFile>debug64\Ditto.exe</OutputFile>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <ProgramDatabaseFile>.\Debug64/Ditto.pdb</ProgramDatabaseFile>
@@ -760,6 +765,7 @@
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="CP_Main.rc">
+      <AdditionalIncludeDirectories>$(DittoVersionDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">_DEBUG;_AFXDLL</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">_DEBUG;_AFXDLL</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">_DEBUG;_AFXDLL</PreprocessorDefinitions>
@@ -769,6 +775,7 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="$(DittoVersionHeader)" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="src\About.h" />
     <ClInclude Include="src\Accels.h" />
@@ -1230,6 +1237,16 @@
     <Image Include="src\RulerRichEditCtrl\toolbar_.bmp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- Resolve env/git metadata every build; the generator writes only on change.
+       RC tracks the generated include, so unchanged metadata preserves incremental builds. -->
+  <Target Name="ResolveDittoVersion" BeforeTargets="PrepareForBuild">
+    <Exec Command="&quot;$(DittoVersionPython)&quot; &quot;$(MSBuildProjectDirectory)\scripts\release_version.py&quot; --header &quot;$(DittoVersionHeader)&quot;" />
+  </Target>
+  <Target Name="GenerateDittoVersion" BeforeTargets="ResourceCompile" DependsOnTargets="ResolveDittoVersion"
+          Inputs="$(MSBuildProjectDirectory)\version.json;$(MSBuildProjectDirectory)\scripts\release_version.py"
+          Outputs="$(DittoVersionHeader)">
+    <Exec Command="&quot;$(DittoVersionPython)&quot; &quot;$(MSBuildProjectDirectory)\scripts\release_version.py&quot; --header &quot;$(DittoVersionHeader)&quot;" />
+  </Target>
   <ProjectExtensions>
     <VisualStudio>
       <UserProperties RESOURCE_FILE="CP_Main.rc" />

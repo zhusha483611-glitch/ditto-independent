@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "tester": "REPLACE with actual operator",
+  "tag": "v3.24.238.3",
+  "commit": "REPLACE with full commit",
+  "run_id": "REPLACE",
+  "run_attempt": "REPLACE",
+  "package_sha256": "REPLACE",
+  "systems": [
+    {
+      "os": "windows-10-22h2-x64",
+      "os_build": "REPLACE",
+      "tested_at": "REPLACE",
+      "evidence": "REPLACE with screenshot/log references",
+      "checks": {
+        "clean_machine": false,
+        "standard_user": false,
+        "launch": false,
+        "unicode_capture": false,
+        "paste": false,
+        "theme_language": false,
+        "normal_exit": false,
+        "restart_persistence": false,
+        "unicode_space_path": false
+      }
+    },
+    {
+      "os": "windows-11-x64",
+      "os_build": "REPLACE",
+      "tested_at": "REPLACE",
+      "evidence": "REPLACE with screenshot/log references",
+      "checks": {
+        "clean_machine": false,
+        "standard_user": false,
+        "launch": false,
+        "unicode_capture": false,
+        "paste": false,
+        "theme_language": false,
+        "normal_exit": false,
+        "restart_persistence": false,
+        "unicode_space_path": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+name: Publish accepted Windows release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Exact version tag of the completed CI build'
+        required: true
+        type: string
+      build_run_id:
+        description: 'Successful CI run ID for that tag (not a branch build)'
+        required: true
+        type: string
+      acceptance_json:
+        description: 'Clean Windows 10/11 operator attestation JSON; see docs/release/README.md'
+        required: true
+        type: string
+      publish:
+        description: 'Publish after verification; false performs a dry run'
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: publish-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    # Always execute verification tools from the protected default branch, never the requested tag.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.verify.outputs.tag }}
+      channel: ${{ steps.verify.outputs.channel }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Fetch, verify and bind acceptance to original CI payload
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          ACCEPTANCE_JSON: ${{ inputs.acceptance_json }}
+        run: python scripts/prepare_release.py --output-directory verified --github-output "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: accepted-release
+          path: verified/*
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    if: inputs.publish
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: accepted-release
+          path: verified
+      - name: Recheck verified payload and acceptance
+        run: |
+          python scripts/verify_windows_package.py --directory verified
+          python scripts/verify_release_acceptance.py --manifest verified/release-manifest.json --report verified/acceptance.json
+      - name: Create immutable release without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+          RELEASE_CHANNEL: ${{ needs.verify.outputs.channel }}
+        run: |
+          args=()
+          if [ "$RELEASE_CHANNEL" = rc ]; then args+=(--prerelease); fi
+          python - <<'PYCODE'
+          import json, os, subprocess
+          from pathlib import Path
+          from sys import path
+          path.insert(0, 'scripts')
+          from prepare_release import resolve_tag
+          manifest = json.loads(Path('verified/release-manifest.json').read_text())
+          if resolve_tag(os.environ['GH_REPO'], os.environ['RELEASE_TAG']) != manifest['commit']:
+              raise SystemExit('Tag moved after acceptance: refusing to publish')
+          PYCODE
+          gh release create "$RELEASE_TAG" verified/* --verify-tag --generate-notes \
+            --title "$RELEASE_TAG" --notes 'Unsigned Windows x64 portable application. Includes hash-bound operator acceptance evidence.' "${args[@]}"

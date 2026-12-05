@@ -227,3 +227,7 @@ Release x64 主工程采用 `/MP4`，CI 保持 MSBuild `/m:2`。
 六组测试数据、同 CPU 型号对比和测量限制见
 [并发测量记录](ci-validation/compiler-concurrency.md)。
 常规流水线保留 Debug/Release 两配置和固定便携包产物名称。
+
+## 版本化产品附件与发布验收
+
+当前构建与下载命令、动态文件名及正式发布门禁以 [Windows 发布说明](release/README.md) 为准。旧固定名 `windows-x64-portable` 和 `ditto-windows-x64.zip` 仅适用于旧 CI；新产品输出在 `artifacts/dist/`，正式 Release 不再由 tag push 直接创建。
