@@ -156,19 +156,17 @@ def pe_info(data, name, expected_version=None):
 def verify_dependencies(images):
     """Check every packaged image, including plugin and transitive/delay imports.
 
-    Root and importer-local directories are the only app-local search locations.
+    The executable root is the app-local search location for plain LoadLibrary.
     No PATH, host System32 inspection, DLL downloads, or dynamic LoadLibrary claims.
     """
     paths = {name.casefold(): name for name in images}
     for name, imports in images.items():
         require(DEBUG_RUNTIME.fullmatch(PurePosixPath(name).name.casefold()) is None, f'Debug runtime in package: {name}')
-        parent = PurePosixPath(name).parent
         for dependency in imports:
             require(DEBUG_RUNTIME.fullmatch(dependency) is None, f'Debug runtime import: {name}: {dependency}')
             if dependency in SYSTEM_DLLS or API_SET.fullmatch(dependency):
                 continue
-            candidates = (dependency, str(parent / dependency).casefold())
-            require(any(candidate in paths for candidate in candidates), f'Missing imported dependency: {name}: {dependency}')
+            require(dependency in paths, f'Missing imported dependency: {name}: {dependency}')
 
 
 def verify(directory, expected_commit=None, expected_run_id=None, expected_run_attempt=None):
@@ -205,9 +203,10 @@ def verify(directory, expected_commit=None, expected_run_id=None, expected_run_a
         for folder in ('Language', 'Themes'):
             require(any(n.startswith(folder + '/') and n.lower().endswith('.xml') for n in names), f'Missing {folder} XML assets')
         info = json.loads(archive.read('build-info.json').decode('utf-8-sig'))
-        require(set(info) == METADATA_KEYS | {'toolset', 'windows_sdk', 'vcpkg_baseline'}, 'Invalid build-info fields')
+        require(set(info) == METADATA_KEYS | {'toolset', 'windows_sdk', 'vcpkg_baseline', 'architecture', 'configuration'}, 'Invalid build-info fields')
         require(all(info[k] == metadata[k] for k in METADATA_KEYS), 'build-info metadata mismatch')
         require(all(isinstance(info[k], str) and info[k].strip() for k in ('toolset', 'windows_sdk', 'vcpkg_baseline')), 'Missing toolchain evidence')
+        require(info['architecture'] == 'x64' and info['configuration'] == 'Release', 'Invalid release target')
         require(re.fullmatch(r'[0-9a-f]{40}', info['vcpkg_baseline']) is not None, 'Invalid vcpkg baseline')
         require(not any(n.lower().endswith(('.pdb', '.ilk')) for n in names), 'Debug/linker diagnostics do not belong in the portable ZIP')
         images = {}

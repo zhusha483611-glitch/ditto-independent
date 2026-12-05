@@ -68,7 +68,7 @@ class PackageTests(unittest.TestCase):
         self.metadata = dict(numeric_version='3.24.238.3', display_version='3.24.238.3-dev.1', channel='dev', is_prerelease=True, tag='', commit='a' * 40, run_id='1', run_attempt='1', zip_name='ditto-test.zip', artifact_name='ditto-test')
         self.files = {name: image(name.endswith('.dll')) if name.endswith(('.dll', '.exe')) else b'fixture' for name in package.REQUIRED_FILES}
         self.files.update({'Language/English.xml': b'<language/>', 'Themes/Dark.xml': b'<theme/>'})
-        self.info = dict(self.metadata, toolset='14.44', windows_sdk='10.0.26100.0', vcpkg_baseline='b' * 40)
+        self.info = dict(self.metadata, architecture='x64', configuration='Release', toolset='14.44', windows_sdk='10.0.26100.0', vcpkg_baseline='b' * 40)
 
     def write(self):
         self.files['build-info.json'] = json.dumps(self.info).encode()
@@ -89,7 +89,7 @@ class PackageTests(unittest.TestCase):
         spec.loader.exec_module(module)
         self.metadata = module.metadata(Path(__file__).resolve().parents[1],
             dict(GITHUB_SHA='a' * 40, GITHUB_RUN_ID='42', GITHUB_RUN_ATTEMPT='1'))
-        self.info = dict(self.metadata, toolset='14.44', windows_sdk='10.0.26100.0', vcpkg_baseline='b' * 40)
+        self.info = dict(self.metadata, architecture='x64', configuration='Release', toolset='14.44', windows_sdk='10.0.26100.0', vcpkg_baseline='b' * 40)
         self.write()
         self.assertIn('+g', package.verify(self.directory)['display_version'])
 
@@ -169,8 +169,14 @@ class PackageTests(unittest.TestCase):
     def test_recursive_plugin_imports_case_insensitive_and_system_policy(self):
         self.files['Addins/DittoUtil.dll'] = imported_image(imports=['FoCuS.DlL', 'LOCAL.dll', 'api-ms-win-core-winrt-l1-1-0.dll', 'kernel32.dll'], dll=True)
         self.files['Addins/local.dll'] = imported_image(delayed=['transitive.dll'], dll=True)
+        self.files['transitive.dll'] = image(True)
         self.write()
-        with self.assertRaisesRegex(ValueError, 'Missing imported dependency: Addins/local.dll: transitive.dll'):
+        with self.assertRaisesRegex(ValueError, 'Missing imported dependency: Addins/DittoUtil.dll: local.dll'):
+            package.verify(self.directory)
+        self.files['local.dll'] = self.files.pop('Addins/local.dll')
+        del self.files['transitive.dll']
+        self.write()
+        with self.assertRaisesRegex(ValueError, 'Missing imported dependency: local.dll: transitive.dll'):
             package.verify(self.directory)
         self.files['transitive.dll'] = image(True)
         self.write()
@@ -203,6 +209,16 @@ class PackageTests(unittest.TestCase):
         self.write()
         with self.assertRaisesRegex(ValueError, 'Unterminated import table'):
             package.verify(self.directory)
+
+    def test_release_target_metadata_required(self):
+        for field, value in (('architecture', 'arm64'), ('configuration', 'Debug')):
+            with self.subTest(field=field):
+                original = self.info[field]
+                self.info[field] = value
+                self.write()
+                with self.assertRaisesRegex(ValueError, 'Invalid release target'):
+                    package.verify(self.directory)
+                self.info[field] = original
 
     def test_build_info_and_version_resource_required(self):
         del self.info['toolset']

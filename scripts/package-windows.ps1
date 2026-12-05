@@ -117,6 +117,8 @@ try {
   }
   $buildInfo = [ordered]@{}
   foreach ($property in $metadata.PSObject.Properties) { $buildInfo[$property.Name] = $property.Value }
+  $buildInfo['architecture'] = 'x64'
+  $buildInfo['configuration'] = 'Release'
   $buildInfo['toolset'] = $ToolsetVersion.Trim()
   $buildInfo['windows_sdk'] = $WindowsSdkVersion.Trim().TrimEnd('\')
   $buildInfo['vcpkg_baseline'] = (Get-Content -LiteralPath (Join-Path $RepoRoot 'vcpkg.json') -Raw | ConvertFrom-Json).'builtin-baseline'
