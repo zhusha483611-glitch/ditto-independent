@@ -1,0 +1,22 @@
+getter	setter	cpp_type	ini_key	default_value	conversion	side_effect	generated
+long GetLinesPerRow()	BOOL SetLinesPerRow(long lLines)	long / BOOL(long)	LinesPerRow	2	none	setter:cache(m_nLinesPerRow)	getter
+long GetQuickPastePosition()	BOOL SetQuickPastePosition(long lPosition)	long / BOOL(long)	ShowQuickPastePosition	POS_AT_CARET	none	none	getter+setter
+long GetCopyGap()	void SetCopyGap(long lGap)	long / void(long)	CopyGap	150	none	none	getter+setter
+long GetMaxEntries()	void SetMaxEntries(long lVal)	long / void(long)	MaxEntries	dynamic(portable?100:500)	none	none	setter
+long GetExpiredEntries()	void SetExpiredEntries(long lVal)	long / void(long)	ExpiredEntries	5	none	none	getter+setter
+long GetTripCopyCount()	void SetTripCopyCount(long lVal)	long / void(long)	TripCopies	0	none	setter:relative-count,date-initialization	getter
+long GetTripPasteCount()	void SetTripPasteCount(long lVal)	long / void(long)	TripPastes	0	none	setter:relative-count,date-initialization	getter
+long GetTripDate()	void SetTripDate(long lDate)	long / void(long)	TripDate	0	none	setter:date-sentinel-to-timestamp	getter
+long GetTotalCopyCount()	void SetTotalCopyCount(long lVal)	long / void(long)	TotalCopies	0	none	setter:relative-count,date-initialization	getter
+long GetTotalPasteCount()	void SetTotalPasteCount(long lVal)	long / void(long)	TotalPastes	0	none	setter:relative-count,date-initialization	getter
+long GetTotalDate()	void SetTotalDate(long lDate)	long / void(long)	TotalDate	0	none	setter:date-sentinel-to-timestamp	getter
+long GetLastUpdate()	long SetLastUpdate(long lValue)	long / long(long)	LastUpdateDay	0	setter:BOOL-to-long	none	getter
+long GetMainHWND()	void SetMainHWND(long lhWnd)	long / void(long)	MainhWnd	0	none	none	getter+setter
+long GetCaptionPos()	void SetCaptionPos(long lPos)	long / void(long)	CaptionPos	CAPTION_RIGHT	none	none	getter+setter
+long GetDescTextSize()	void SetDescTextSize(long lSize)	long / void(long)	DescTextSize	500	none	setter:cache(m_bDescTextSize)	getter
+long GetDoubleClickingOnCaptionDoes()	void SetDoubleClickingOnCaptionDoes(long lOption)	long / void(long)	DoubleClickingOnCaptionDoes	TOGGLES_ALLWAYS_ON_TOP	none	setter:cache(m_bDoubleClickingOnCaptionDoes)	getter
+long GetPort()	void SetPort(long lPort)	long / void(long)	SendRecvPort	23443	none	setter:cache(m_lPort)	getter
+long GetMaxClipSizeInBytes()	void SetMaxClipSizeInBytes(long lSize)	long / void(long)	MaxClipSizeInBytes	0	none	setter:cache(m_lMaxClipSizeInBytes)	getter
+long GetProcessDrawClipboardDelay()	void SetProcessDrawClipboardDelay(long lDelay)	long / void(long)	ProcessDrawClipboardDelay	100	none	setter:cache(m_lProcessDrawClipboardDelay)	getter
+long GetDittoRestoreClipboardDelay()	void SetDittoRestoreClipboardDelay(long lDelay)	long / void(long)	RestoreClipboardDelay	750	none	none	getter+setter
+long GetToolTipTimeout()	void SetToolTipTimeout(int long)	long / long	ToolTipTimeout	-1	none	setter:cache(m_tooltipTimeout)	getter

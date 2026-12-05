@@ -1,0 +1,2 @@
+# Frozen characterization fixtures must retain their exact bytes on every OS.
+tests/fixtures/** -text
