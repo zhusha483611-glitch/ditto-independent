@@ -45,6 +45,7 @@
   语言、主题、许可证及 `portable` 标记，生成 ZIP 和 SHA256。
 - `scripts/export-independent-repository.py`：检查工作树，排除凭据，逐文件校验导出副本，
   初始化没有旧历史和远程关联的独立 Git 仓库，并将审核过的清单暂存。
+  已跟踪的 IDE 用户设置也显式排除，由 `tests/test_repository_export.py` 防止回归。
   原来被 Git 跟踪的 `*.def`、`*.asm` 等构建输入会保留，不会因通用忽略规则丢失。
   缺失构建输入只能在显式 `--restore-build-inputs` 时从固定提交补入导出目录；
   `src/` 下已经删除的文件和其他既有删除均不会被该选项恢复。
@@ -58,15 +59,15 @@
 
 | 任务 | 环境 | 成功条件 |
 | --- | --- | --- |
-| Linux 全量自动化测试 | Ubuntu 24.04、Python 3.12、g++ | 当前 10 项通过，包含可插桩的 C++/专用运行器 ASan 和 UBSan |
+| Linux 全量自动化测试 | Ubuntu 24.04、Python 3.12、g++ | 当前 11 项通过，包含可插桩的 C++/专用运行器 ASan 和 UBSan |
 | Windows 原生单元测试 | Windows Server 2022、MSVC x64 | 当前 11 项通过，含主题、XML、真实 Windows 类型的 wire 测试 |
 | Windows Debug 编译 | 同上 | 完整 `CP_Main_10.sln` 的 Debug x64 构建及输出检查通过 |
 | Windows Release 编译及打包 | 同上 | 完整 Release x64 构建、运行库/PE 架构及 ZIP 校验通过 |
 | 总门禁 | Ubuntu 24.04 | 所有 Linux/Windows 测试与两个构建配置均成功 |
 | 标签发布 | 仅 `v*` 标签的 push | 总门禁通过后，在**当前仓库**创建 release 并上传经 SHA256 检验的便携包 |
 
-当前共发现 14 个测试源：Linux 执行 10 项、明确延后 4 项至 Windows；
-Windows 执行 11 项、明确延后 3 项至 Linux。延后的测试不算通过，
+当前共发现 15 个测试源：Linux 执行 11 项、明确延后 4 项至 Windows；
+Windows 执行 11 项、明确延后 4 项至 Linux。延后的测试不算通过，
 两平台的合集覆盖全部测试。Python 专用运行器内部不支持的 sanitizer 参数不会被虚报为已启用。
 
 工程默认工具集为 `v145`；Windows 2022 runner 的 VS2022 构建使用全局

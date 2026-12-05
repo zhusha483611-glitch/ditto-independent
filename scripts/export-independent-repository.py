@@ -45,6 +45,8 @@ def git(root: Path, *args: str, data: bytes | None = None) -> bytes:
 def exclusion(path: Path) -> str | None:
     if path.suffix.lower() in PRIVATE_SUFFIXES:
         return "credential or signing material"
+    if path.suffix.lower() in {".user", ".suo"}:
+        return "IDE user settings"
     if path.name == ".env" or path.name.startswith(".env."):
         if path.name != ".env.example":
             return "local environment file"
