@@ -10,7 +10,7 @@ param(
   [string]$Configuration = 'Release',
   [string]$RepoRoot = (Split-Path $PSScriptRoot -Parent),
   [string]$VcpkgRoot = $env:VCPKG_ROOT,
-  [string]$InstalledDir = (Join-Path $RepoRoot 'vcpkg_installed'),
+  [string]$InstalledDir = 'vcpkg_installed',
   [ValidateRange(1, 64)]
   [int]$MaxNodeCount = [Environment]::ProcessorCount,
   [switch]$SkipDependencyInstall

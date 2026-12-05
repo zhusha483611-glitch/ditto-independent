@@ -35,6 +35,12 @@ def windows_file(base, name):
 
 
 class RequiredInputsTest(unittest.TestCase):
+    def test_packaging_inputs(self):
+        for name in ("LICENSE", "DittoSetup/portable"):
+            path = ROOT / name
+            self.assertTrue(path.is_file(), f"missing portable package input: {name}")
+        self.assertGreater((ROOT / "LICENSE").stat().st_size, 0, "empty license text")
+
     def test_solution_compiled_inputs(self):
         solution = (ROOT / "CP_Main_10.sln").read_text(encoding="utf-8-sig")
         projects = re.findall(r'^Project\([^\n]+?= "[^"]+", "([^"]+\.vcxproj)"', solution, re.M)

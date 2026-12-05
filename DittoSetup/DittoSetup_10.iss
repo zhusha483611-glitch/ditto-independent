@@ -161,6 +161,7 @@ end;
 function AdjustedLanguage(Param: String): String;  
 begin
   Case Param of
+    'Italiano' : Result := 'Italian';
     'ChineseSimplified' : Result := 'Chinese Simplified';
     'ChineseTraditional' : Result := 'Chinese Traditional';
   else
