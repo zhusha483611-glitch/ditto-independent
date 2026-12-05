@@ -1,0 +1,45 @@
+# Shipped XML inventory before build/runtime input restoration.
+Debug/Language/Bulgarian.xml
+Debug/Language/Chinese Simplified.xml
+Debug/Language/Chinese Traditional.xml
+Debug/Language/Croatian.xml
+Debug/Language/Czech.xml
+Debug/Language/Danish.xml
+Debug/Language/Deutsch.xml
+Debug/Language/Dutch.xml
+Debug/Language/English.xml
+Debug/Language/Finnish.xml
+Debug/Language/French.xml
+Debug/Language/Greek.xml
+Debug/Language/Hebrew.xml
+Debug/Language/Hungarian.xml
+Debug/Language/Italian.xml
+Debug/Language/Japanese.xml
+Debug/Language/Korean.xml
+Debug/Language/Persian.xml
+Debug/Language/Polski.xml
+Debug/Language/Portuguese (Brazil).xml
+Debug/Language/Portuguese.xml
+Debug/Language/Romanian.xml
+Debug/Language/Russian.xml
+Debug/Language/Slovak.xml
+Debug/Language/Slovenian.xml
+Debug/Language/Spanish.xml
+Debug/Language/Swedish.xml
+Debug/Language/Tamil.xml
+Debug/Language/Turkish.xml
+Debug/Language/Ukrainian.xml
+Debug/Themes/Classic.xml
+Debug/Themes/DarkerDitto.xml
+Debug/Themes/Fluent Dark.xml
+Debug/Themes/Fluent Light.xml
+Debug/Themes/MonoDark.xml
+Debug/Themes/Monolight.xml
+Debug/Themes/Nord.xml
+Debug/Themes/Selenized Black.xml
+Debug/Themes/Selenized Dark.xml
+Debug/Themes/Selenized Light.xml
+Debug/Themes/Selenized Strong.xml
+Debug/Themes/Selenized White.xml
+Debug/Themes/Selenized-Dark.xml
+Debug/Themes/Terminal.xml

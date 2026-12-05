@@ -7,8 +7,8 @@
 #>
 param(
   [string]$RepoRoot = (Split-Path $PSScriptRoot -Parent),
-  [string]$InstalledDir = (Join-Path $RepoRoot 'vcpkg_installed'),
-  [string]$OutputDirectory = (Join-Path $RepoRoot 'artifacts'),
+  [string]$InstalledDir = 'vcpkg_installed',
+  [string]$OutputDirectory = 'artifacts',
   [string]$RedistDir = $env:VCToolsRedistDir
 )
 
