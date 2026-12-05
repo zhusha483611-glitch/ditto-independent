@@ -10,7 +10,25 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 METADATA_KEYS = {'numeric_version', 'display_version', 'channel', 'tag', 'commit', 'run_id', 'run_attempt', 'zip_name', 'artifact_name', 'is_prerelease'}
-REQUIRED_FILES = {'Ditto.exe', 'ICU_Loader.dll', 'focus.dll', 'Addins/DittoUtil.dll', 'tinyxml2.dll', 'zlib1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'mfc140u.dll', 'LICENSE', 'portable', 'build-info.json'}
+REQUIRED_FILES = {'Ditto.exe', 'ICU_Loader.dll', 'focus.dll', 'Addins/DittoUtil.dll', 'tinyxml2.dll', 'z.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'mfc140u.dll', 'LICENSE', 'portable', 'build-info.json'}
+
+
+# Windows 10/11 inbox DLL policy. CRT/MFC are deliberately NOT system exemptions.
+# API-set contracts are OS-managed virtual DLLs, never app-local runtime payloads.
+SYSTEM_DLLS = frozenset("""
+advapi32.dll avrt.dll bcrypt.dll bcryptprimitives.dll cabinet.dll cfgmgr32.dll
+clbcatq.dll comctl32.dll comdlg32.dll crypt32.dll cryptbase.dll cryptsp.dll
+d2d1.dll d3d11.dll d3d9.dll dcomp.dll dnsapi.dll dsound.dll dwmapi.dll dwrite.dll
+dxgi.dll gdi32.dll gdiplus.dll hid.dll icu.dll imm32.dll iphlpapi.dll kernel32.dll
+kernelbase.dll mpr.dll mscoree.dll msimg32.dll mswsock.dll ncrypt.dll netapi32.dll
+normaliz.dll ntdll.dll odbc32.dll ole32.dll oleacc.dll oleaut32.dll oledlg.dll powrprof.dll propsys.dll
+psapi.dll rasapi32.dll rpcrt4.dll secur32.dll setupapi.dll shcore.dll shell32.dll
+shlwapi.dll urlmon.dll user32.dll userenv.dll usp10.dll uxtheme.dll version.dll winhttp.dll
+wininet.dll winmm.dll winspool.drv wintrust.dll wldap32.dll ws2_32.dll wtsapi32.dll
+ucrtbase.dll
+""".split())
+API_SET = re.compile(r'(?:api-ms-win|ext-ms-win)-[a-z0-9]+(?:-[a-z0-9]+)*-l\d+-\d+-\d+\.dll')
+DEBUG_RUNTIME = re.compile(r'(?:ucrtbased|msvcr\d+d|msvcp\d+(?:_\d+)?d(?:_(?:atomic_wait|codecvt_ids))?|vccorlib\d+d|vcruntime\d+(?:_\d+)?d|mfc\d+(?:u)?d|mfcm\d+(?:u)?d|vcomp\d+d|concrt\d+d)\.dll')
 
 
 def require(condition, message):
@@ -50,8 +68,6 @@ def pe_info(data, name, expected_version=None):
     require(unpack('<H', opt)[0] == 0x20b and opt_size >= 144, f'Not PE32+: {name}')
     if not is_dll:
         require(unpack('<H', opt + 68)[0] == 2, f'Not Windows GUI subsystem: {name}')
-    if expected_version is None:
-        return
     def rva_offset(rva, size):
         for i in range(sections):
             base = opt + opt_size + 40 * i
@@ -60,7 +76,46 @@ def pe_info(data, name, expected_version=None):
                 result = raw_offset + rva - virtual_address
                 require(result + size <= len(data), f'Truncated section: {name}')
                 return result
-        raise ValueError(f'Unmapped resource RVA: {name}')
+        raise ValueError(f'Unmapped PE RVA: {name}')
+    directory_count, = unpack('<I', opt + 108)
+    require(directory_count <= (opt_size - 112) // 8, f'Truncated PE directories: {name}')
+    def directory(index):
+        return unpack('<II', opt + 112 + index * 8) if index < directory_count else (0, 0)
+    def import_name(rva):
+        offset = rva_offset(rva, 1)
+        end = data.find(b'\0', offset, min(offset + 4096, len(data)))
+        require(end != -1, f'Unterminated import name: {name}')
+        rva_offset(rva, end - offset + 1)
+        try:
+            value = data[offset:end].decode('ascii').lower()
+        except UnicodeDecodeError as error:
+            raise ValueError(f'Non-ASCII import name: {name}') from error
+        require(re.fullmatch(r'[a-z0-9][a-z0-9._-]*\.(?:dll|drv)', value) is not None, f'Unsafe import name: {name}: {value}')
+        return value
+    imports = set()
+    for index, descriptor_size in ((1, 20), (13, 32)):
+        table_rva, table_size = directory(index)
+        require(bool(table_rva) == bool(table_size), f'Invalid import directory: {name}')
+        if not table_rva:
+            continue
+        require(table_size >= descriptor_size, f'Truncated import table: {name}')
+        table = rva_offset(table_rva, table_size)
+        terminated = False
+        for relative in range(0, table_size - descriptor_size + 1, descriptor_size):
+            descriptor = unpack('<' + 'I' * (descriptor_size // 4), table + relative)
+            if not any(descriptor):
+                terminated = True
+                break
+            if index == 13:
+                # PE32+ delay imports must use RVAs; fail closed on legacy VA descriptors.
+                require(descriptor[0] == 1, f'Unsupported delay-import attributes: {name}')
+                name_rva = descriptor[1]
+            else:
+                name_rva = descriptor[3]
+            imports.add(import_name(name_rva))
+        require(terminated, f'Unterminated import table: {name}')
+    if expected_version is None:
+        return imports
     resource_rva, resource_size = unpack('<II', opt + 128)
     require(resource_rva and resource_size >= 16, f'Missing version resources: {name}')
     root = rva_offset(resource_rva, resource_size)
@@ -95,6 +150,25 @@ def pe_info(data, name, expected_version=None):
         require(signature == 0xfeef04bd, f'Invalid version signature: {name}')
         for ms, ls in ((file_ms, file_ls), (product_ms, product_ls)):
             require((ms >> 16, ms & 65535, ls >> 16, ls & 65535) == expected, f'PE version mismatch: {name}')
+
+    return imports
+
+def verify_dependencies(images):
+    """Check every packaged image, including plugin and transitive/delay imports.
+
+    Root and importer-local directories are the only app-local search locations.
+    No PATH, host System32 inspection, DLL downloads, or dynamic LoadLibrary claims.
+    """
+    paths = {name.casefold(): name for name in images}
+    for name, imports in images.items():
+        require(DEBUG_RUNTIME.fullmatch(PurePosixPath(name).name.casefold()) is None, f'Debug runtime in package: {name}')
+        parent = PurePosixPath(name).parent
+        for dependency in imports:
+            require(DEBUG_RUNTIME.fullmatch(dependency) is None, f'Debug runtime import: {name}: {dependency}')
+            if dependency in SYSTEM_DLLS or API_SET.fullmatch(dependency):
+                continue
+            candidates = (dependency, str(parent / dependency).casefold())
+            require(any(candidate in paths for candidate in candidates), f'Missing imported dependency: {name}: {dependency}')
 
 
 def verify(directory, expected_commit=None, expected_run_id=None, expected_run_attempt=None):
@@ -136,9 +210,11 @@ def verify(directory, expected_commit=None, expected_run_id=None, expected_run_a
         require(all(isinstance(info[k], str) and info[k].strip() for k in ('toolset', 'windows_sdk', 'vcpkg_baseline')), 'Missing toolchain evidence')
         require(re.fullmatch(r'[0-9a-f]{40}', info['vcpkg_baseline']) is not None, 'Invalid vcpkg baseline')
         require(not any(n.lower().endswith(('.pdb', '.ilk')) for n in names), 'Debug/linker diagnostics do not belong in the portable ZIP')
+        images = {}
         for name in names:
             if name.lower().endswith(('.exe', '.dll')):
-                pe_info(archive.read(name), name, metadata['numeric_version'] if name == 'Ditto.exe' else None)
+                images[name] = pe_info(archive.read(name), name, metadata['numeric_version'] if name == 'Ditto.exe' else None)
+        verify_dependencies(images)
         require(archive.testzip() is None, 'ZIP CRC failure')
     return manifest
 

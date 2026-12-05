@@ -21,6 +21,7 @@ def image(dll=False):
     opt = 0x98
     struct.pack_into('<H', data, opt, 0x20b)
     struct.pack_into('<H', data, opt + 68, 2)
+    struct.pack_into('<I', data, opt + 108, 16)
     struct.pack_into('<II', data, opt + 128, 0x1000, 256)
     struct.pack_into('<IIII', data, opt + 240 + 8, 256, 0x1000, 512, 512)
     # RT_VERSION -> name 1 -> language 1033 -> data entry.
@@ -33,6 +34,29 @@ def image(dll=False):
     version.extend(struct.pack('<13I', 0xfeef04bd, 0x10000, 0x30018, 0xee0003, 0x30018, 0xee0003, 0, 0, 0, 0, 0, 0, 0))
     struct.pack_into('<II', data, 584, 0x1060, len(version))
     data[608:608 + len(version)] = version
+    return bytes(data)
+
+
+def imported_image(imports=(), delayed=(), dll=False):
+    data = bytearray(image(dll)) + bytearray(2048)
+    struct.pack_into('<I', data, 0x98 + 240 + 16, 2560)
+    name_offset = 1536
+    for directory_index, dependencies, table_offset, width in ((1, imports, 1024, 20), (13, delayed, 1280, 32)):
+        if not dependencies:
+            continue
+        struct.pack_into('<II', data, 0x98 + 112 + directory_index * 8,
+                         0x1000 + table_offset - 512, (len(dependencies) + 1) * width)
+        for i, dependency in enumerate(dependencies):
+            value = dependency.encode() + b'\0'
+            data[name_offset:name_offset + len(value)] = value
+            descriptor = [0] * (width // 4)
+            if directory_index == 13:
+                descriptor[0] = 1
+                descriptor[1] = 0x1000 + name_offset - 512
+            else:
+                descriptor[3] = 0x1000 + name_offset - 512
+            struct.pack_into('<' + 'I' * len(descriptor), data, table_offset + width * i, *descriptor)
+            name_offset += len(value)
     return bytes(data)
 
 
@@ -132,6 +156,52 @@ class PackageTests(unittest.TestCase):
         self.files['Ditto.pdb'] = b'debug'
         self.write()
         with self.assertRaises(ValueError):
+            package.verify(self.directory)
+
+    def test_missing_normal_and_delay_imports(self):
+        for delayed in (False, True):
+            with self.subTest(delayed=delayed):
+                self.files['Ditto.exe'] = imported_image(**{'delayed' if delayed else 'imports': ['not-in-package.dll']})
+                self.write()
+                with self.assertRaisesRegex(ValueError, 'Missing imported dependency'):
+                    package.verify(self.directory)
+
+    def test_recursive_plugin_imports_case_insensitive_and_system_policy(self):
+        self.files['Addins/DittoUtil.dll'] = imported_image(imports=['FoCuS.DlL', 'LOCAL.dll', 'api-ms-win-core-winrt-l1-1-0.dll', 'kernel32.dll'], dll=True)
+        self.files['Addins/local.dll'] = imported_image(delayed=['transitive.dll'], dll=True)
+        self.write()
+        with self.assertRaisesRegex(ValueError, 'Missing imported dependency: Addins/local.dll: transitive.dll'):
+            package.verify(self.directory)
+        self.files['transitive.dll'] = image(True)
+        self.write()
+        package.verify(self.directory)
+        self.files['transitive.dll'] = imported_image(imports=['unknown-os.dll'], dll=True)
+        self.write()
+        with self.assertRaisesRegex(ValueError, 'unknown-os.dll'):
+            package.verify(self.directory)
+
+    def test_debug_runtime_names_and_imports(self):
+        for name in ('vcruntime140d.dll', 'msvcp140d.dll', 'mfc140ud.dll', 'ucrtbased.dll'):
+            self.files[name] = image(True)
+            self.write()
+            with self.assertRaisesRegex(ValueError, 'Debug runtime'):
+                package.verify(self.directory)
+            del self.files[name]
+        self.files['Ditto.exe'] = imported_image(delayed=['MSVCP140D.dll'])
+        self.write()
+        with self.assertRaisesRegex(ValueError, 'Debug runtime import'):
+            package.verify(self.directory)
+        self.files['Ditto.exe'] = image()
+        self.files['valid.dll'] = image(True)
+        self.write()
+        package.verify(self.directory)
+
+    def test_malformed_import_table_rejected(self):
+        data = bytearray(imported_image(imports=['kernel32.dll']))
+        struct.pack_into('<I', data, 0x98 + 124, 20)  # omit terminating descriptor
+        self.files['Ditto.exe'] = data
+        self.write()
+        with self.assertRaisesRegex(ValueError, 'Unterminated import table'):
             package.verify(self.directory)
 
     def test_build_info_and_version_resource_required(self):

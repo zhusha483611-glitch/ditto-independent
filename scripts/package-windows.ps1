@@ -106,7 +106,7 @@ try {
   foreach ($relativePath in @('LICENSE', 'DittoSetup\portable')) {
     Copy-Item -LiteralPath (Join-Path $RepoRoot $relativePath) -Destination $stageDirectory
   }
-  foreach ($fileName in @('tinyxml2.dll', 'zlib1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'mfc140u.dll')) {
+  foreach ($fileName in @('tinyxml2.dll', 'z.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'mfc140u.dll')) {
     if (-not (Test-Path -LiteralPath (Join-Path $stageDirectory $fileName) -PathType Leaf)) {
       throw ('The portable package lacks required runtime {0}.' -f $fileName)
     }
