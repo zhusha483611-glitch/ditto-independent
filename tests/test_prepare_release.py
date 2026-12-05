@@ -17,6 +17,12 @@ class ReleaseRunTests(unittest.TestCase):
                         head_sha="a" * 40, path=".github/workflows/ci.yml",
                         repository={"full_name": "owner/repo"})
 
+    def test_used_candidate_tuple_or_rollback_tags_rejected(self):
+        for tags in (['v3.24.238.3-rc.1'], ['v3.24.238.4'], ['v4.0.0.0-rc.2']):
+            with self.subTest(tags=tags), self.assertRaises(ValueError):
+                MODULE.validate_tag_order(tags, 'v3.24.238.3')
+        MODULE.validate_tag_order(['unrelated', 'v3.24.238.2', 'v3.24.238.3'], 'v3.24.238.3')
+
     def test_valid_tag_run(self):
         MODULE.validate_run(self.run, "v3.24.238.3", "a" * 40, "owner/repo")
 

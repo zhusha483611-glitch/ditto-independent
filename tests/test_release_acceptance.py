@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 import copy
 import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -20,6 +24,16 @@ class AcceptanceTests(unittest.TestCase):
                                     "evidence": "recorded screenshot and logs",
                                     "checks": {c: True for c in MODULE.CHECKS}}
                                    for name in ("windows-10-22h2-x64", "windows-11-x64")]}
+
+    def test_windows_powershell_bom_json_cli(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report = root / 'acceptance.json'
+            manifest = root / 'manifest.json'
+            report.write_text(json.dumps(self.report), encoding='utf-8-sig')
+            manifest.write_text(json.dumps(self.manifest), encoding='utf-8-sig')
+            subprocess.run([sys.executable, str(SCRIPT), '--report', str(report),
+                            '--manifest', str(manifest)], check=True, capture_output=True)
 
     def test_complete_attestation_passes(self):
         MODULE.validate(self.report, self.manifest)

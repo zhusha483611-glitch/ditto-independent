@@ -28,7 +28,7 @@ def metadata_valid(metadata):
     require(metadata['channel'] in ('dev', 'stable', 'rc'), 'Invalid channel')
     require(type(metadata['is_prerelease']) is bool and metadata['is_prerelease'] == (metadata['channel'] != 'stable'), 'Invalid prerelease flag')
     for key in ('zip_name', 'artifact_name'):
-        require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', metadata[key]) is not None, f'Unsafe {key}')
+        require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+-]*', metadata[key]) is not None, f'Unsafe {key}')
     require(metadata['zip_name'] == metadata['artifact_name'] + '.zip', 'Package and artifact names differ')
     require(bool(metadata['display_version']), 'Empty display_version')
 

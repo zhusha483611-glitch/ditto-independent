@@ -58,6 +58,17 @@ class PackageTests(unittest.TestCase):
         (self.directory / 'SHA256SUMS.txt').write_text(f'{digest}  {path.name}\n')
         return manifest
 
+    def test_real_generated_dev_names_with_sha_suffix(self):
+        spec = importlib.util.spec_from_file_location('release_version',
+            Path(__file__).resolve().parents[1] / 'scripts/release_version.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.metadata = module.metadata(Path(__file__).resolve().parents[1],
+            dict(GITHUB_SHA='a' * 40, GITHUB_RUN_ID='42', GITHUB_RUN_ATTEMPT='1'))
+        self.info = dict(self.metadata, toolset='14.44', windows_sdk='10.0.26100.0', vcpkg_baseline='b' * 40)
+        self.write()
+        self.assertIn('+g', package.verify(self.directory)['display_version'])
+
     def test_valid_package(self):
         self.write()
         self.assertEqual(package.verify(self.directory, 'a' * 40, '1', '1')['numeric_version'], '3.24.238.3')

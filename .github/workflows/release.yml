@@ -25,7 +25,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: publish-${{ inputs.tag }}
+  group: publish-windows-release
   cancel-in-progress: false
 
 jobs:
@@ -55,7 +55,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: accepted-release
-          path: verified/*
+          path: verified/
           if-no-files-found: error
           retention-days: 30
 
@@ -75,8 +75,8 @@ jobs:
           path: verified
       - name: Recheck verified payload and acceptance
         run: |
-          python scripts/verify_windows_package.py --directory verified
-          python scripts/verify_release_acceptance.py --manifest verified/release-manifest.json --report verified/acceptance.json
+          python scripts/verify_windows_package.py --directory verified/product
+          python scripts/verify_release_acceptance.py --manifest verified/product/release-manifest.json --report verified/acceptance.json
       - name: Create immutable release without rebuilding
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,10 +91,11 @@ jobs:
           from pathlib import Path
           from sys import path
           path.insert(0, 'scripts')
-          from prepare_release import resolve_tag
-          manifest = json.loads(Path('verified/release-manifest.json').read_text())
+          from prepare_release import resolve_tag, check_version_order
+          manifest = json.loads(Path('verified/product/release-manifest.json').read_text(encoding='utf-8-sig'))
+          check_version_order(os.environ['GH_REPO'], os.environ['RELEASE_TAG'])
           if resolve_tag(os.environ['GH_REPO'], os.environ['RELEASE_TAG']) != manifest['commit']:
               raise SystemExit('Tag moved after acceptance: refusing to publish')
           PYCODE
-          gh release create "$RELEASE_TAG" verified/* --verify-tag --generate-notes \
+          gh release create "$RELEASE_TAG" verified/product/* verified/acceptance.json --verify-tag --generate-notes \
             --title "$RELEASE_TAG" --notes 'Unsigned Windows x64 portable application. Includes hash-bound operator acceptance evidence.' "${args[@]}"

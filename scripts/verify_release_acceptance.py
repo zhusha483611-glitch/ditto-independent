@@ -58,7 +58,7 @@ def main() -> int:
     parser.add_argument("--manifest", type=Path, required=True)
     args = parser.parse_args()
     try:
-        validate(json.loads(args.report.read_text()), json.loads(args.manifest.read_text()))
+        validate(json.loads(args.report.read_text(encoding="utf-8-sig")), json.loads(args.manifest.read_text(encoding="utf-8-sig")))
     except (ValueError, OSError, TypeError, KeyError) as error:
         parser.exit(1, f"Acceptance rejected: {error}\n")
     print("Operator clean-Windows attestation matches the verified package; all checks passed.")

@@ -47,7 +47,7 @@ $OutputDirectory = Get-RepositoryPath $OutputDirectory
 $MetadataPath = Get-RepositoryPath $MetadataPath
 $metadata = Get-Content -LiteralPath $MetadataPath -Raw | ConvertFrom-Json
 # Validate before using metadata as an output path.
-if ($metadata.zip_name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\.zip$') { throw 'Unsafe ZIP name.' }
+if ($metadata.zip_name -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*\.zip$') { throw 'Unsafe ZIP name.' }
 foreach ($value in @($ToolsetVersion, $WindowsSdkVersion)) {
   if ([string]::IsNullOrWhiteSpace($value)) { throw 'Selected VS toolset and Windows SDK versions are required.' }
 }
