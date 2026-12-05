@@ -220,3 +220,10 @@ git push origin v0.1.0
 - Prized 官方 Connectors：`https://prized.dev/docs/connectors`
 - Windows runner 官方软件清单：`https://github.com/actions/runner-images/blob/main/images/windows/Windows2022-Readme.md`
 - GitHub CLI 仓库创建：`https://cli.github.com/manual/gh_repo_create`
+
+## 编译并发测量
+
+Release x64 主工程采用 `/MP4`，CI 保持 MSBuild `/m:2`。
+六组测试数据、同 CPU 型号对比和测量限制见
+[并发测量记录](ci-validation/compiler-concurrency.md)。
+常规流水线保留 Debug/Release 两配置和固定便携包产物名称。

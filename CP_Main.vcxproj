@@ -248,7 +248,7 @@
       <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>.\Release64\CP_Main.pch</PrecompiledHeaderOutputFile>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
-      <ProcessorNumber>2</ProcessorNumber>
+      <ProcessorNumber>4</ProcessorNumber>
       <ObjectFileName>.\Release64\</ObjectFileName>
       <ProgramDataBaseFileName>.\Release64\</ProgramDataBaseFileName>
       <WarningLevel>Level3</WarningLevel>
