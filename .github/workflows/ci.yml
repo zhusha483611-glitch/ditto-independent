@@ -30,16 +30,20 @@ jobs:
         run: python scripts/run-tests.py --sanitize
 
   windows:
-    name: Windows x64 ${{ matrix.configuration }}
+    name: Windows x64 ${{ matrix.configuration }} MP${{ matrix.compiler_processes }} trial ${{ matrix.trial }}
     runs-on: windows-2022
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        configuration: [Debug, Release]
+        configuration: [Release]
+        compiler_processes: [2, 3, 4]
+        trial: [1, 2]
     env:
       DITTO_VCPKG_ROOT: ${{ github.workspace }}/.ci/vcpkg
       VCPKG_DEFAULT_TRIPLET: x64-windows
+      COMPILER_PROCESSES: ${{ matrix.compiler_processes }}
+      BENCHMARK_TRIAL: ${{ matrix.trial }}
       VCPKG_DISABLE_METRICS: '1'
       VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.ci/vcpkg-binary-cache,readwrite'
     defaults:
@@ -107,8 +111,18 @@ jobs:
       - name: Run all native Windows tests
         if: matrix.configuration == 'Release'
         run: python scripts/run-tests.py --vcpkg-installed-dir vcpkg_installed --jobs 2
+      - name: Select compiler parallelism for the controlled benchmark
+        run: |
+          $path = Join-Path $env:GITHUB_WORKSPACE 'CP_Main.vcxproj'
+          $project = [IO.File]::ReadAllText($path)
+          $pattern = '<ProcessorNumber>2</ProcessorNumber>'
+          if ([regex]::Matches($project, $pattern).Count -ne 1) {
+            throw 'Expected exactly one Release x64 compiler process setting.'
+          }
+          $replacement = '<ProcessorNumber>' + $env:COMPILER_PROCESSES + '</ProcessorNumber>'
+          [IO.File]::WriteAllText($path, $project.Replace($pattern, $replacement), [Text.UTF8Encoding]::new($false))
       - name: Compile the complete Windows solution
-        run: ./scripts/build-windows.ps1 -Configuration '${{ matrix.configuration }}' -VcpkgRoot "$env:DITTO_VCPKG_ROOT" -SkipDependencyInstall -MaxNodeCount 2
+        run: ./scripts/benchmark-windows-build.ps1
       - name: Package and verify the unsigned portable application
         if: matrix.configuration == 'Release'
         run: ./scripts/package-windows.ps1
@@ -116,7 +130,7 @@ jobs:
         if: matrix.configuration == 'Release'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: windows-x64-portable
+          name: windows-x64-portable-mp${{ matrix.compiler_processes }}-trial${{ matrix.trial }}
           path: |
             artifacts/ditto-windows-x64.zip
             artifacts/ditto-windows-x64.zip.sha256
@@ -126,7 +140,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: windows-x64-${{ matrix.configuration }}-diagnostics
+          name: windows-x64-${{ matrix.configuration }}-mp${{ matrix.compiler_processes }}-trial${{ matrix.trial }}-diagnostics
           path: |
             artifacts/logs/
             ${{ matrix.configuration }}64/*.pdb
@@ -164,7 +178,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          name: windows-x64-portable
+          name: windows-x64-portable-mp${{ matrix.compiler_processes }}-trial${{ matrix.trial }}
           path: release
       - name: Verify the published payload
         working-directory: release
