@@ -20,13 +20,16 @@ jobs:
         run: python3 tests/run_network_wire_compat.py --sanitize
 
   windows-wire-layout:
-    runs-on: windows-2025
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+          vsversion: '2022'
       # Includes the real ServerDefines.h against Windows SDK types. This is
       # a layout/parser test, not a full app build or file-transfer smoke test.
       - name: Check native wire layout and parser fixtures

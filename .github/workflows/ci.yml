@@ -31,14 +31,14 @@ jobs:
 
   windows:
     name: Windows x64 ${{ matrix.configuration }}
-    runs-on: windows-2025
+    runs-on: windows-2022
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         configuration: [Debug, Release]
     env:
-      VCPKG_ROOT: ${{ github.workspace }}/.ci/vcpkg
+      DITTO_VCPKG_ROOT: ${{ github.workspace }}/.ci/vcpkg
       VCPKG_DEFAULT_TRIPLET: x64-windows
       VCPKG_DISABLE_METRICS: '1'
     defaults:
@@ -52,9 +52,12 @@ jobs:
         with:
           python-version: '3.12'
       - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
+        with:
+          vs-version: '[17.0,18.0)'
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
+          vsversion: '2022'
       - name: Check project source registration
         run: ./scripts/check-vcxproj-consistency.ps1
       - name: Check resource IDs
@@ -74,15 +77,17 @@ jobs:
           persist-credentials: false
       - name: Bootstrap and restore dependencies
         run: |
-          & "$env:VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics
+          $env:VCPKG_ROOT = $env:DITTO_VCPKG_ROOT
+          "VCPKG_ROOT=$env:DITTO_VCPKG_ROOT" >> $env:GITHUB_ENV
+          & "$env:DITTO_VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics
           if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap failed.' }
-          & "$env:VCPKG_ROOT/vcpkg.exe" install --triplet x64-windows "--x-install-root=$env:GITHUB_WORKSPACE/vcpkg_installed"
+          & "$env:DITTO_VCPKG_ROOT/vcpkg.exe" install --triplet x64-windows "--x-install-root=$env:GITHUB_WORKSPACE/vcpkg_installed"
           if ($LASTEXITCODE -ne 0) { throw 'vcpkg dependency restore failed.' }
       - name: Run all native Windows tests
         if: matrix.configuration == 'Release'
         run: python scripts/run-tests.py --vcpkg-installed-dir vcpkg_installed
       - name: Compile the complete Windows solution
-        run: ./scripts/build-windows.ps1 -Configuration '${{ matrix.configuration }}'
+        run: ./scripts/build-windows.ps1 -Configuration '${{ matrix.configuration }}' -VcpkgRoot "$env:DITTO_VCPKG_ROOT"
       - name: Package and verify the unsigned portable application
         if: matrix.configuration == 'Release'
         run: ./scripts/package-windows.ps1
