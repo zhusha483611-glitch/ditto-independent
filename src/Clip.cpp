@@ -744,7 +744,7 @@ bool CClip::SetDescFromType()
 		
 		for(int nFile = 0; nFile < nNumFiles; nFile++)
 		{
-			if(DragQueryFile(drop, nFile, file, sizeof(file)) > 0)
+			if(DragQueryFile(drop, nFile, file, sizeof(file) / sizeof(file[0])) > 0)
 			{
 				CPath path(file);
 				m_Desc += path.GetName();
@@ -1997,7 +1997,7 @@ bool CClip::AddFileDataToData(CString &errorMessage)
 	int maxSize = CGetSetOptions::GetMaxFileContentsSize();
 	for (int nFile = 0; nFile < nNumFiles; nFile++)
 	{
-		if (DragQueryFile(drop, nFile, filePath, sizeof(filePath)) == 0)
+		if (DragQueryFile(drop, nFile, filePath, sizeof(filePath) / sizeof(filePath[0])) == 0)
 			continue;
 
 		CFile file;

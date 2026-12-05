@@ -1,0 +1,23 @@
+FAIL: unterminated text field 12
+FAIL: rejected parse does not modify output: unterminated text field 12
+FAIL: unterminated text field 32
+FAIL: rejected parse does not modify output: unterminated text field 32
+FAIL: unterminated text field 48
+FAIL: rejected parse does not modify output: unterminated text field 48
+FAIL: unterminated text field 12
+FAIL: rejected parse does not modify output: unterminated text field 12
+FAIL: unterminated text field 32
+FAIL: rejected parse does not modify output: unterminated text field 32
+FAIL: unterminated text field 48
+FAIL: rejected parse does not modify output: unterminated text field 48
+WP7 host TCP loopback passed (2-byte adapters; not Winsock/peer/file integration)
+WP7 production socket orchestration checks passed (Winsock/Crypto/UI boundaries stubbed)
+12 wire compatibility failure(s)
+Traceback (most recent call last):
+  File "/home/chujian/code/wendaoyiqu/Ditto/tests/run_network_wire_compat.py", line 126, in <module>
+    main()
+  File "/home/chujian/code/wendaoyiqu/Ditto/tests/run_network_wire_compat.py", line 122, in main
+    subprocess.run([str(binary), str(args.fixtures.resolve())], check=True, cwd=temp)
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/tmp/ditto-wp7-wire-90shxx1u/network_wire_compat', '/home/chujian/code/wendaoyiqu/Ditto/tests/fixtures/refactor/network']' returned non-zero exit status 1.

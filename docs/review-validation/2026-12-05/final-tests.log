@@ -1,0 +1,136 @@
+Running tests on Linux from /home/chujian/code/wendaoyiqu/Ditto
+ASan/UBSan enabled for C++ tests and clipboard/wire harnesses; standalone Python harnesses retain their own compiler flags.
+
+RUN tests/test_clip_aggregators.cpp: clipboard harness
+
+RUN tests/test_clip_order_sql.cpp: standalone C++
+
+RUN tests/test_clip_row_flags.cpp: standalone C++
+
+RUN tests/test_list_layout_math.cpp: standalone C++
+
+RUN tests/test_list_query_builder.cpp: standalone C++
+
+RUN tests/test_network_wire_compat.cpp: wire/socket harness
+
+RUN tests/test_option_manifest.cpp: standalone C++
+
+RUN tests/test_wp2_receive_shell_removal.cpp: standalone C++
+
+RUN tests/test_clip_order_behavior.py: Python harness
+
+RUN tests/test_format_sql_search.py: Python harness
+
+RUN tests/test_hdrop_buffer_capacity.py: Python harness
+
+RUN tests/test_network_socket_io.py: Python harness
+
+RUN tests/test_option_production_macros.py: Python harness
+
+RUN tests/test_repository_export.py: Python harness
+
+RUN tests/test_sanitizer_enforcement.py: Python harness
+
+RUN tests/test_wp6_ui_actions.py: Python harness
+  + /usr/bin/python3 /home/chujian/code/wendaoyiqu/Ditto/tests/support/run_clip_aggregators.py --sanitize
+42 aggregator fixture cases, 0 failures
+PASS tests/test_clip_aggregators.cpp (23.4s)
+  + g++ -std=c++17 -Wall -Wextra -I /home/chujian/code/wendaoyiqu/Ditto/src -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g /home/chujian/code/wendaoyiqu/Ditto/tests/test_clip_order_sql.cpp -o /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_clip_order_sql/test_clip_order_sql
+  + /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_clip_order_sql/test_clip_order_sql
+all clip order SQL checks passed
+PASS tests/test_clip_order_sql.cpp (9.5s)
+  + g++ -std=c++17 -Wall -Wextra -I /home/chujian/code/wendaoyiqu/Ditto/src -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g /home/chujian/code/wendaoyiqu/Ditto/tests/test_clip_row_flags.cpp -o /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_clip_row_flags/test_clip_row_flags
+  + /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_clip_row_flags/test_clip_row_flags
+all clip row flag tests passed
+PASS tests/test_clip_row_flags.cpp (5.5s)
+  + g++ -std=c++17 -Wall -Wextra -I /home/chujian/code/wendaoyiqu/Ditto/src -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g /home/chujian/code/wendaoyiqu/Ditto/tests/test_list_layout_math.cpp -o /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_list_layout_math/test_list_layout_math
+  + /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_list_layout_math/test_list_layout_math
+all list layout tests passed
+PASS tests/test_list_layout_math.cpp (1.6s)
+  + g++ -std=c++17 -Wall -Wextra -I /home/chujian/code/wendaoyiqu/Ditto/src -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g /home/chujian/code/wendaoyiqu/Ditto/tests/test_list_query_builder.cpp -o /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_list_query_builder/test_list_query_builder
+  + /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_list_query_builder/test_list_query_builder
+all list query builder tests passed
+PASS tests/test_list_query_builder.cpp (6.9s)
+  + /usr/bin/python3 /home/chujian/code/wendaoyiqu/Ditto/tests/run_network_wire_compat.py --sanitize
+WP7 host TCP loopback passed (2-byte adapters; not Winsock/peer/file integration)
+WP7 production socket orchestration checks passed (Winsock/Crypto/UI boundaries stubbed)
+WP7 fixed wire bytes, layout, constructors and parser checks passed (Win32 field-width emulation; Windows ABI/integration unverified)
+PASS tests/test_network_wire_compat.cpp (34.2s)
+  + g++ -std=c++17 -Wall -Wextra -I /home/chujian/code/wendaoyiqu/Ditto/src -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g /home/chujian/code/wendaoyiqu/Ditto/tests/test_option_manifest.cpp -o /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_option_manifest/test_option_manifest
+  + /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_option_manifest/test_option_manifest
+option manifest and legacy INI fixture passed
+PASS tests/test_option_manifest.cpp (42.0s)
+DEFERRED tests/test_theme_colors.cpp: deferred-to-windows (covered by the other CI platform)
+DEFERRED tests/test_theme_tokens.cpp: deferred-to-windows (covered by the other CI platform)
+  + g++ -std=c++17 -Wall -Wextra -I /home/chujian/code/wendaoyiqu/Ditto/src -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g /home/chujian/code/wendaoyiqu/Ditto/tests/test_wp2_receive_shell_removal.cpp -o /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_wp2_receive_shell_removal/test_wp2_receive_shell_removal
+  + /home/chujian/code/wendaoyiqu/Ditto/build/tests/test_wp2_receive_shell_removal/test_wp2_receive_shell_removal
+WP2 dead-code structural checks passed (static deletion-safety only)
+PASS tests/test_wp2_receive_shell_removal.cpp (45.2s)
+DEFERRED tests/test_xml_file_load.cpp: deferred-to-windows (covered by the other CI platform)
+DEFERRED tests/test_xml_parity.cpp: deferred-to-windows (covered by the other CI platform)
+  + /usr/bin/python3 /home/chujian/code/wendaoyiqu/Ditto/tests/test_clip_order_behavior.py
+clip order fixture projection and extracted CClip methods passed (FakeDB is an adapter, not MFC/SQLite integration)
+PASS tests/test_clip_order_behavior.py (8.5s)
+  + /usr/bin/python3 /home/chujian/code/wendaoyiqu/Ditto/tests/test_format_sql_search.py
+production search formatter SQLite regressions passed
+PASS tests/test_format_sql_search.py (3.5s)
+  + /usr/bin/python3 /home/chujian/code/wendaoyiqu/Ditto/tests/test_hdrop_buffer_capacity.py
+six production HDROP sites: Unicode path capacity/truncation passed
+PASS tests/test_hdrop_buffer_capacity.py (5.4s)
+  + /usr/bin/python3 /home/chujian/code/wendaoyiqu/Ditto/tests/test_network_socket_io.py
+WP7 host TCP loopback passed (2-byte adapters; not Winsock/peer/file integration)
+WP7 production socket orchestration checks passed (Winsock/Crypto/UI boundaries stubbed)
+PASS tests/test_network_socket_io.py (9.0s)
+  + /usr/bin/python3 /home/chujian/code/wendaoyiqu/Ditto/tests/test_option_production_macros.py
+production accessor macro expansions compiled and passed signature/key/default checks
+PASS tests/test_option_production_macros.py (2.0s)
+  + /usr/bin/python3 /home/chujian/code/wendaoyiqu/Ditto/tests/test_repository_export.py
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.486s
+
+OK
+Source: /tmp/ditto-export-test-am0bbele
+Destination: /tmp/ditto-export-test-am0bbele-export
+Include 9 files; exclude 6 sensitive/local tracked files.
+EXCLUDE .env: local environment file
+EXCLUDE Addins/DittoUtil/DittoUtil.vcxproj.user: IDE user settings
+EXCLUDE DittoSetup/appx/test.pfx: credential or signing material
+EXCLUDE ICU_Loader/ICU_Loader.vcxproj.user: IDE user settings
+EXCLUDE build/generated.obj: local runtime state or generated output
+EXCLUDE workspace.suo: IDE user settings
+Restore 0 missing build inputs from 3880d93d3b958f801f6853a0e1152d472e8ba633 into the export only.
+PASS tests/test_repository_export.py (1.1s)
+  + /usr/bin/python3 /home/chujian/code/wendaoyiqu/Ditto/tests/test_sanitizer_enforcement.py
+...
+----------------------------------------------------------------------
+Ran 3 tests in 2.114s
+
+OK
+PASS tests/test_sanitizer_enforcement.py (2.6s)
+  + /usr/bin/python3 /home/chujian/code/wendaoyiqu/Ditto/tests/test_wp6_ui_actions.py
+WP6 production action orchestration checks passed (MFC boundaries stubbed)
+PASS tests/test_wp6_ui_actions.py (6.1s)
+
+Test summary
+PASS     tests/test_clip_aggregators.cpp (23.4s)
+PASS     tests/test_clip_order_sql.cpp (9.5s)
+PASS     tests/test_clip_row_flags.cpp (5.5s)
+PASS     tests/test_list_layout_math.cpp (1.6s)
+PASS     tests/test_list_query_builder.cpp (6.9s)
+PASS     tests/test_network_wire_compat.cpp (34.2s)
+PASS     tests/test_option_manifest.cpp (42.0s)
+DEFERRED tests/test_theme_colors.cpp
+DEFERRED tests/test_theme_tokens.cpp
+PASS     tests/test_wp2_receive_shell_removal.cpp (45.2s)
+DEFERRED tests/test_xml_file_load.cpp
+DEFERRED tests/test_xml_parity.cpp
+PASS     tests/test_clip_order_behavior.py (8.5s)
+PASS     tests/test_format_sql_search.py (3.5s)
+PASS     tests/test_hdrop_buffer_capacity.py (5.4s)
+PASS     tests/test_network_socket_io.py (9.0s)
+PASS     tests/test_option_production_macros.py (2.0s)
+PASS     tests/test_repository_export.py (1.1s)
+PASS     tests/test_sanitizer_enforcement.py (2.6s)
+PASS     tests/test_wp6_ui_actions.py (6.1s)
+16 passed, 0 failed, 4 deferred; 54.8s

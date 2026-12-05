@@ -146,7 +146,7 @@ bool CClipboardSaveRestore::RestoreTextOnly()
 
 				for(int nFile = 0; nFile < nNumFiles; nFile++)
 				{
-					if(DragQueryFile(drop, nFile, file, sizeof(file)) > 0)
+					if(DragQueryFile(drop, nFile, file, sizeof(file) / sizeof(file[0])) > 0)
 					{
 						if(PathIsDirectory(file) == FALSE)
 						{

@@ -1,0 +1,2 @@
+WP7 host TCP loopback passed (2-byte adapters; not Winsock/peer/file integration)
+WP7 production socket orchestration checks passed (Winsock/Crypto/UI boundaries stubbed)

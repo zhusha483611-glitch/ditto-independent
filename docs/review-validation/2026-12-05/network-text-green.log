@@ -1,0 +1,3 @@
+WP7 host TCP loopback passed (2-byte adapters; not Winsock/peer/file integration)
+WP7 production socket orchestration checks passed (Winsock/Crypto/UI boundaries stubbed)
+WP7 fixed wire bytes, layout, constructors and parser checks passed (Win32 field-width emulation; Windows ABI/integration unverified)

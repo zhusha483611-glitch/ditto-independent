@@ -59,6 +59,14 @@ def is_build_input(name: str) -> bool:
     return name in BUILD_INPUT_FILES or name.startswith(BUILD_INPUT_PREFIXES)
 
 
+def reject_symbolic_links(relative: Path) -> None:
+    source = SOURCE
+    for component in relative.parts:
+        source = source / component
+        if source.is_symlink():
+            raise RuntimeError(f"Review symbolic links before public export: {relative}")
+
+
 def inventory(
     restore_build_inputs: bool = False, source_head: str | None = None,
 ) -> tuple[list[Path], list[dict[str, str]], dict[Path, tuple[str, str]]]:
@@ -95,8 +103,7 @@ def inventory(
         if reason:
             excluded.append({"path": name, "reason": reason})
             continue
-        if source.is_symlink():
-            raise RuntimeError(f"Review symbolic links before public export: {name}")
+        reject_symbolic_links(relative)
         if source.is_file():
             payload = source.read_bytes()
         elif restore_build_inputs and name in head_files and not source.exists():
@@ -154,14 +161,13 @@ def main() -> int:
         hashes = {}
         for relative in included:
             source = SOURCE / relative
+            reject_symbolic_links(relative)
             historical = restored.get(relative)
             if historical:
                 if source.exists() or source.is_symlink():
                     raise RuntimeError(f"Missing build input reappeared during export; review it before retrying: {relative}")
                 payload = git(SOURCE, "cat-file", "blob", historical[1])
             else:
-                if source.is_symlink():
-                    raise RuntimeError(f"Source became a symbolic link during export: {relative}")
                 payload = source.read_bytes()
             if len(payload) >= 100 * 1024 * 1024 or SECRET_PATTERN.search(payload):
                 raise RuntimeError(f"Source needs review after changing during export: {relative}")

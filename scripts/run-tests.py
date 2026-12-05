@@ -85,7 +85,7 @@ def run_cpp(source, args, captured_output=None):
     else:
         command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-I", str(ROOT / "src")]
         if args.sanitize:
-            command += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
+            command += ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer", "-g"]
         command += [str(source), "-o", str(binary)]
 
     environment = None

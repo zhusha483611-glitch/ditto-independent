@@ -1,0 +1,24 @@
+FAIL: V2 retry and buffer-release ordering
+  log:RecieveExactSize:: ------ Start wanted size %d|508
+  select:8:0:100000
+  recv:508
+  log:RecieveExactSize:: ------Bytes Read %d Total Recieved %d|508|508
+  decrypt:508:primary
+  log:ReceiveEncryptedData:: Failed to Decrypt data password = %s|primary
+  pending
+  log:RecieveExactSize:: ------ Start wanted size %d|64
+  select:8:0:100000
+  recv:64
+  log:RecieveExactSize:: ------Bytes Read %d Total Recieved %d|64|64
+  decrypt:572:primary
+  free
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  V2 retry and buffer-release ordering
+Traceback (most recent call last):
+  File "/home/chujian/code/wendaoyiqu/Ditto/tests/test_network_socket_io.py", line 437, in <module>
+    main()
+  File "/home/chujian/code/wendaoyiqu/Ditto/tests/test_network_socket_io.py", line 433, in main
+    subprocess.run([str(binary)], check=True)
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/tmp/ditto-wp7-socket-lu16yn03/socket']' died with <Signals.SIGABRT: 6>.

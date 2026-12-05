@@ -116,7 +116,7 @@ def main():
             command = [args.compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic", "-I" + str(temp)]
             command += ["-D" + item for item in definitions]
             if args.sanitize:
-                command += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
+                command += ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer", "-g"]
             command += sources + ["-o", str(binary)]
         subprocess.run(command, check=True, cwd=temp)
         subprocess.run([str(binary), str(args.fixtures.resolve())], check=True, cwd=temp)

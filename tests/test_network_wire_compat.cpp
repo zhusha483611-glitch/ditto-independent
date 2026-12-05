@@ -234,6 +234,21 @@ void TestParserBoundaries(const std::string& root)
 		std::memcpy(invalid.data(), &size, sizeof(size));
 		ExpectRejected(invalid, 424, "invalid declared size " + std::to_string(size));
 	}
+	// Text fields passed to C-string conversion must terminate within each field.
+	for (const auto& source : {v1, v2})
+	{
+		for (const auto& field : {std::make_pair(std::size_t{12}, std::size_t{20}),
+			std::make_pair(std::size_t{32}, std::size_t{16}),
+			std::make_pair(std::size_t{48}, std::size_t{250})})
+		{
+			Bytes invalid = source;
+			std::fill(invalid.begin() + field.first, invalid.begin() + field.first + field.second, 'x');
+			ExpectRejected(invalid, static_cast<long>(invalid.size()), "unterminated text field " + std::to_string(field.first));
+			invalid[field.first + field.second - 1] = 0;
+			Check(AcceptSendInfo(invalid.data(), static_cast<long>(invalid.size()), &output) == TRUE,
+				"maximum-length terminated text field accepted");
+		}
+	}
 	Bytes unknownVersion = v2;
 	const int version = -7;
 	std::memcpy(unknownVersion.data() + 8, &version, sizeof(version));

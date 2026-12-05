@@ -2,9 +2,13 @@
 """Check the public export policy against explicitly tracked local files."""
 
 import importlib.util
+import io
+from contextlib import redirect_stderr
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/export-independent-repository.py"
@@ -60,6 +64,54 @@ class RepositoryExportTests(unittest.TestCase):
         })
         self.assertTrue({".env", "DittoSetup/appx/test.pfx", "build/generated.obj"}
                         .issubset({entry["path"] for entry in excluded}))
+
+    def prepare_parent_symlink(self):
+        source = self.root / "ignored-assets"
+        source.mkdir()
+        (source / "data.txt").write_text("tracked source", encoding="utf-8")
+        with (self.root / ".gitignore").open("a", encoding="utf-8") as ignore:
+            ignore.write("ignored-assets\n")
+        EXPORTER.git(self.root, "add", "--force", "ignored-assets/data.txt")
+        directory = tempfile.TemporaryDirectory(prefix="ditto-export-outside-")
+        self.addCleanup(directory.cleanup)
+        outside = Path(directory.name)
+        (outside / "data.txt").write_text("private outside content", encoding="utf-8")
+        return source, outside
+
+    def test_inventory_rejects_symlink_parent_of_ignored_tracked_file(self):
+        source, outside = self.prepare_parent_symlink()
+        shutil.rmtree(source)
+        source.symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(RuntimeError, "symbolic links"):
+            EXPORTER.inventory()
+
+    def test_copy_rechecks_parent_symlinks_after_inventory(self):
+        source, outside = self.prepare_parent_symlink()
+        for name in ("LICENSE", "vcpkg.json", "CP_Main_10.sln",
+                     ".github/workflows/ci.yml", "scripts/run-tests.py"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("fixture\n", encoding="utf-8")
+        EXPORTER.git(self.root, "add", ".")
+        EXPORTER.git(self.root, "-c", "user.name=Export Test", "-c",
+                     "user.email=export@example.invalid", "commit", "--quiet", "-m", "fixture")
+        inventory = EXPORTER.inventory
+
+        def replace_parent_after_inventory(*args):
+            result = inventory(*args)
+            shutil.rmtree(source)
+            source.symlink_to(outside, target_is_directory=True)
+            return result
+
+        destination = self.root.parent / (self.root.name + "-export")
+        self.addCleanup(shutil.rmtree, destination, True)
+        errors = io.StringIO()
+        with mock.patch.object(EXPORTER, "inventory", side_effect=replace_parent_after_inventory), \
+                mock.patch("sys.argv", [str(SCRIPT), "--destination", str(destination)]), \
+                redirect_stderr(errors):
+            self.assertEqual(EXPORTER.main(), 1)
+        self.assertIn("symbolic links", errors.getvalue())
+        self.assertFalse((destination / "ignored-assets/data.txt").exists())
 
 
 if __name__ == "__main__":

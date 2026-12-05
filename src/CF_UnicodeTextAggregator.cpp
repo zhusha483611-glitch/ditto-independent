@@ -23,7 +23,7 @@ bool CCF_UnicodeTextAggregator::AddClip(LPVOID lpData, int nDataSize, int nPos, 
 
 		for (int nFile = 0; nFile < nNumFiles; nFile++)
 		{
-			if (DragQueryFile(drop, nFile, file, sizeof(file)) > 0)
+			if (DragQueryFile(drop, nFile, file, sizeof(file) / sizeof(file[0])) > 0)
 			{
 				ClipAggregatorBuffer::AppendHDropPath(hDropFiles, file);
 			}

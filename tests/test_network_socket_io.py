@@ -335,14 +335,20 @@ void TestHandshake() {
     Check(socket.RecieveCSendInfo(&info), "V1 accepted in first encrypted-size read");
     std::vector<std::string> expected{"log:RecieveExactSize:: ------ Start wanted size %d|508"}; AppendReadTrace(expected,508,508,508); expected.insert(expected.end(),{"decrypt:508:primary","free"}); Expect(expected,"V1 does not query or consume V2 tail"); Check(info.m_nVersion == 1 && info.m_sha256[0] == 0 && inputOffset == 508,"V1 version, empty SHA and unread tail");
     Reset(); incoming.assign(572,'x'); ReadyRead(508); ReadyRead(64); decryptSteps = {{false,{}},{true,PacketBytes(CSendInfo{})}}; pendingBytes = 64;
-    Check(socket.RecieveCSendInfo(&info), "V2 accepted only after pending tail and second decrypt");
-    expected = {"log:RecieveExactSize:: ------ Start wanted size %d|508"}; AppendReadTrace(expected,508,508,508); expected.insert(expected.end(),{"decrypt:508:primary","log:ReceiveEncryptedData:: Failed to Decrypt data password = %s|primary","pending","log:RecieveExactSize:: ------ Start wanted size %d|64"}); AppendReadTrace(expected,64,64,64); expected.insert(expected.end(),{"decrypt:572:primary","free"}); Expect(expected,"V2 retry and buffer-release ordering"); Check(info.m_nVersion == 2 && inputOffset == 572,"V2 frame consumed once");
+    Check(socket.RecieveCSendInfo(&info), "V2 accepted after tail read and second decrypt");
+    expected = {"log:RecieveExactSize:: ------ Start wanted size %d|508"}; AppendReadTrace(expected,508,508,508); expected.insert(expected.end(),{"decrypt:508:primary","log:ReceiveEncryptedData:: Failed to Decrypt data password = %s|primary","log:RecieveExactSize:: ------ Start wanted size %d|64"}); AppendReadTrace(expected,64,64,64); expected.insert(expected.end(),{"decrypt:572:primary","free"}); Expect(expected,"V2 retry and buffer-release ordering"); Check(info.m_nVersion == 2 && inputOffset == 572,"V2 frame consumed once");
     for (u_long pending : {u_long{0},u_long{63}}) {
-        Reset(); incoming.assign(572,'x'); ReadyRead(508); decryptSteps = {{false,{}}}; pendingBytes = pending;
-        Check(!socket.RecieveCSendInfo(&info), "wrong password/incomplete V2 fails fast");
-        expected = {"log:RecieveExactSize:: ------ Start wanted size %d|508"}; AppendReadTrace(expected,508,508,508); expected.insert(expected.end(),{"decrypt:508:primary","log:ReceiveEncryptedData:: Failed to Decrypt data password = %s|primary","pending"}); Expect(expected,"insufficient pending data is not awaited"); Check(inputOffset == 508 && selects.empty() && decryptSteps.empty(),"fail-fast reads/decrypts only prefix");
+        Reset(); incoming.assign(572,'x'); ReadyRead(508);
+        if (pending == 0) { selects.push_back({0}); ReadyRead(64); }
+        else { ReadyRead(63); selects.push_back({0}); ReadyRead(1); }
+        decryptSteps = {{false,{}},{true,PacketBytes(CSendInfo{})}}; pendingBytes = pending;
+        Check(socket.RecieveCSendInfo(&info), "fragmented V2 awaits delayed tail");
+        Check(info.m_nVersion == 2 && inputOffset == 572 && selects.empty() && reads.empty() && decryptSteps.empty(), "fragmented frame fully consumed");
+        Check(std::find(events.begin(),events.end(),"pending") == events.end(), "TCP byte availability does not choose frame length");
     }
-    Reset(); incoming.assign(572,'x'); ReadyRead(508); decryptSteps = {{false,{}}}; pendingBytes = 64; pendingResult = -1; Check(!socket.RecieveCSendInfo(&info),"pending query failure fails"); Check(inputOffset == 508 && decryptSteps.empty(),"failed query does not consume tail");
+    Reset(); incoming.assign(508,'x'); ReadyRead(508); selects.insert(selects.end(), {{0},{0},{0}}); decryptSteps = {{false,{}}};
+    Check(!socket.RecieveCSendInfo(&info), "wrong-password V1/incomplete V2 fails after configured timeout");
+    Check(inputOffset == 508 && selects.empty() && decryptSteps.empty() && events.back() == "log:RecieveExactSize:: Timeout waiting for server", "bounded tail wait performs no second decrypt");
     Reset(); incoming.assign(508,'x'); ReadyRead(508); ReadyRead(0); decryptSteps = {{false,{}}}; pendingBytes = 64; Check(!socket.RecieveCSendInfo(&info),"V2 tail disconnect fails"); Check(decryptSteps.empty() && inputOffset == 508,"tail disconnect prevents second decrypt"); Check(events.back() == "log:RecieveExactSize:: ********ERROR lRecieveCount == 0","tail disconnect retains receive error");
     Reset(); incoming.assign(572,'x'); ReadyRead(508); ReadyRead(64); decryptSteps = {{false,{}},{false,{}}}; pendingBytes = 64; Check(!socket.RecieveCSendInfo(&info),"second decrypt failure fails"); Check(inputOffset == 572 && decryptSteps.empty() && std::find(events.begin(),events.end(),"free") == events.end(),"failed decrypt allocates no accepted output");
     Reset(); ReadyRead(0); Check(!socket.RecieveCSendInfo(&info),"prefix disconnect fails"); Check(std::find(events.begin(),events.end(),"pending") == events.end(),"prefix failure does not query tail");

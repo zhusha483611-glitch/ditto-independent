@@ -68,7 +68,7 @@ def main():
             command.insert(1, "-DCLIP_AGGREGATOR_LEGACY_SOURCE")
         if args.sanitize:
             command[1:1] = [
-                "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g",
+                "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer", "-g",
             ]
         subprocess.run(command, check=True, cwd=ROOT)
         fixtures = ROOT / "tests/fixtures/refactor/clipboard"
