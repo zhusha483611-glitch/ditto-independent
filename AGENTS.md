@@ -1,41 +1,30 @@
-# AGENTS.md
+# Repository Guidelines
 
-Ditto — Windows clipboard manager (MFC C++ desktop app, Unicode C++17). Every clipboard entry lands in local SQLite (`Ditto.db`), searchable paste list on Ctrl+`, TCP paste to peers ("friends"), ChaiScript hooks, add-ins.
+## Project Structure
 
-## Build & verify
+Ditto is a Windows clipboard manager written in C++17 with MFC. The main application code is in `src/`; shared code used by multiple projects belongs in `Shared/`. Standalone C++ tests are in `tests/` and are named `test_<feature>.cpp`. Language and theme definitions live in `Debug/Language/` and `Debug/Themes/`; icons and other UI assets are in `res/`. Add-ins and installer assets are in `Addins/` and `DittoSetup/`. The main Visual Studio solution is `CP_Main_10.sln`, with dependencies declared in `vcpkg.json`.
 
-- Build (what CI runs): `msbuild CP_Main_10.sln /p:Configuration=Release /p:Platform=x64` → `Release64\Ditto.exe`. Debug → `Debug64\`. Deps restore via vcpkg manifest (`vcpkg.json` is the version source).
-- Tests (source of truth: `tests` job in `.github/workflows/pull_request.yml`): `cl /nologo /std:c++17 /W4 /EHsc /I src tests\test_<name>.cpp` per file in `tests/`, run each exe, then delete exes (`*.exe` is gitignored). `test_xml_parity` additionally links `tinyxml2` after `vcpkg install --triplet x64-windows` and runs against `Debug\Language Debug\Themes`.
-- No other automated coverage: verify app behaviour by running `Release64\Ditto.exe`.
+## Build, Test, and Development
 
-## Where new code goes
+Build from a Visual Studio Developer PowerShell with MSBuild and vcpkg available:
 
-- Testable logic first in an MFC/CString-free header (seam: `src/ThemeColorMath.h`) + `tests\test_*.cpp` with expected values from an independent reference (e.g. WCAG figures), never from the implementation.
-- MSBuild does not glob: register every new `.cpp/.h` in `CP_Main.vcxproj` (+ `.vcxproj.filters`), then run `scripts\check-vcxproj-consistency.ps1`.
-- `Shared\` compiles into multiple projects: keep it dependency-light.
-- User-facing text resolves via `src/MultiLanguage.cpp` + `Debug/Language/*.xml`: add the translation entry alongside the resource string. Resource IDs share one space (`resource.h` + `CP_Main.rc`): take the next free ID, verified by `scripts\check-resource-ids.ps1`.
-- Target Win32/MFC only, no CRT-abstraction layers.
+```powershell
+msbuild CP_Main_10.sln /p:Configuration=Release /p:Platform=x64
+```
 
-## Subsystem map
+This produces `Release64\Ditto.exe`. Standalone tests can be compiled and run individually; for example:
 
-- Clipboard chain: `src/CP_Main.cpp` entry, `ClipboardViewer.cpp`/`CopyThread.cpp` capture, `Clip.cpp` model, `CF_*Aggregator.cpp` per-format aggregation.
-- History DB: schema creation/migration lives in `src/DatabaseUtilities.cpp`.
-- Network paste (plaintext LAN, trusted networks only): `src/Server.cpp`, `src/Client.cpp` (`ServerDefines.h`), friend UI in `Friend*`/`OptionFriends*`. Wire rule: grow `CSendInfo` by tail only, keep `CSendInfoV1` byte-identical; sizes derive in `RecieveSocket.cpp`, never hard-coded. Integrity is MD5 (V1 `CSendInfoV1`) + SHA-256 (V2 `CSendInfo.m_sha256`), SHA-256 preferred with MD5 fallback.
-- Scripting: `DittoChaiScript.cpp`, `ChaiScriptOnCopy.cpp`, `ChaiScriptXml.cpp`.
-- List UI: `QListCtrl*` files; settings dialogs: `Adv*`, `Option*` files.
-- Settings: extend `CGetSetOptions` (`src/Options.h/.cpp`) with a `Get*`/`Set*` pair + static cache + control in the matching `Option*.cpp`/`Adv*.cpp` dialog. Persist via `GetProfileLong/String`/`SetProfile*` only (`GetProfileData` asserts in ini mode). Ini filename/fallback chain: `GetIniFileName` / `LoadSettings` in `src/Options.cpp`.
-- Theming: `src/Theme.h/.cpp` loads `Debug/Themes/`; derive tokens via the `ThemeColorMath.h` seam. Odd/even rows stay plain theme values; selection walks from the accent-subtle mix toward accent until 1.25:1 separation (`kMinSeparation`, `src/Theme.cpp:692`) from surface and both row colours; text-on-accent picks by WCAG contrast.
+```powershell
+cl /nologo /std:c++17 /W4 /EHsc /I src tests\test_theme_colors.cpp /Fe:test_theme_colors.exe
+.\test_theme_colors.exe
+```
 
-## Agent skills
+Repeat for each `tests\test_*.cpp`. The XML parity test also needs the vcpkg `x64-windows` tinyxml2 package and the language/theme directories. CI additionally runs `scripts\check-vcxproj-consistency.ps1` and `scripts\check-resource-ids.ps1`.
 
-### Issue tracker
+## Code and Test Conventions
 
-GitHub Issues in the `shenshuoyaoyouguang/Ditto` fork. See `docs/agents/issue-tracker.md`.
+Match nearby C++ formatting and names: PascalCase source/header names and APIs, with `C` prefixes for MFC classes. Keep reusable logic independent of MFC when practical so it can be covered by a standalone test. Tests use `test_<feature>.cpp` and explicit expected values. Visual Studio projects do not glob new files: register each added source or header in `CP_Main.vcxproj` and `CP_Main.vcxproj.filters`.
 
-### Triage labels
+## Commits and Pull Requests
 
-Five canonical defaults. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context. See `docs/agents/domain.md`.
+Recent history uses short Conventional Commit-style subjects, such as `fix(theme): ...`, `feat(xml): ...`, and `build: ...`. Keep each commit focused and describe the behavior change. Pull requests should explain the user-visible effect, link the related issue when available, and report the build and tests run. Include screenshots for UI changes.

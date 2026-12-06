@@ -88,7 +88,7 @@ BOOL CGetSetOptions::m_allowBackToBackDuplicates = FALSE;
 BOOL CGetSetOptions::m_maintainSearchView = FALSE;
 CString CGetSetOptions::m_tempDragFileName = "";
 CTime CGetSetOptions::m_tempDragFileNameSetTime;
-BOOL CGetSetOptions::m_refreshViewAfterPasting = TRUE;
+BOOL CGetSetOptions::m_refreshViewAfterPasting = FALSE;
 BOOL CGetSetOptions::m_supportAllTypes = FALSE;
 int CGetSetOptions::m_clipEditSaveDelayAfterLoadSeconds = 3;
 int CGetSetOptions::m_clipEditSaveDelayAfterSaveSeconds = 3;
@@ -225,6 +225,7 @@ void CGetSetOptions::LoadSettings()
 	m_moveSelectionOnOpenHotkey = GetMoveSelectionOnOpenHotkey();
 	m_allowBackToBackDuplicates = GetAllowBackToBackDuplicates();
 	m_maintainSearchView = GetMaintainSearchView();
+	m_refreshViewAfterPasting = GetRefreshViewAfterPasting();
 	m_clipEditSaveDelayAfterLoadSeconds = GetClipEditSaveDelayAfterLoadSeconds();
 	m_clipEditSaveDelayAfterSaveSeconds = GetClipEditSaveDelayAfterSaveSeconds();
 	m_bDoNotHideOnDeactivate = GetDoNotHideOnDeactivate();
@@ -651,6 +652,27 @@ BOOL CGetSetOptions::SetProfileLong(CString csName, long lValue)
 
 	return lResult == ERROR_SUCCESS;
 }
+#define OPTION_LONG_GET(name, key, defaultValue) \
+	long CGetSetOptions::name() { return GetProfileLong(key, defaultValue); }
+#define OPTION_LONG_SET_VOID(name, parameter, key) \
+	void CGetSetOptions::name(long parameter) { SetProfileLong(key, parameter); }
+#define OPTION_LONG_SET_BOOL(name, parameter, key) \
+	BOOL CGetSetOptions::name(long parameter) { return SetProfileLong(key, parameter); }
+#define OPTION_LONG_GET_SET_VOID(getter, setter, parameter, key, defaultValue) \
+	long CGetSetOptions::getter() { return GetProfileLong(key, defaultValue); } \
+	void CGetSetOptions::setter(long parameter) { SetProfileLong(key, parameter); }
+#define OPTION_LONG_GET_SET_BOOL(getter, setter, parameter, key, defaultValue) \
+	long CGetSetOptions::getter() { return GetProfileLong(key, defaultValue); } \
+	BOOL CGetSetOptions::setter(long parameter) { return SetProfileLong(key, parameter); }
+
+#include "OptionsProfileLongAccessors.inl"
+
+#undef OPTION_LONG_GET
+#undef OPTION_LONG_SET_VOID
+#undef OPTION_LONG_SET_BOOL
+#undef OPTION_LONG_GET_SET_VOID
+#undef OPTION_LONG_GET_SET_BOOL
+
 
 BOOL CGetSetOptions::SetProfileString(CString csName, CString csValue)
 {
@@ -821,11 +843,6 @@ BOOL CGetSetOptions::SetLinesPerRow(long lLines)
 	return SetProfileLong("LinesPerRow", lLines);
 }
 
-long CGetSetOptions::GetLinesPerRow()
-{
-	return GetProfileLong("LinesPerRow", 2);
-}
-
 BOOL CGetSetOptions::GetRunOnStartUp()
 {
 	HKEY hkRun;
@@ -879,16 +896,6 @@ CString CGetSetOptions::GetAppName()
 	return "Ditto";
 }
 
-BOOL CGetSetOptions::SetQuickPastePosition(long lPosition)
-{
-	return SetProfileLong("ShowQuickPastePosition", lPosition);
-}
-
-long CGetSetOptions::GetQuickPastePosition()
-{
-	return GetProfileLong("ShowQuickPastePosition", POS_AT_CARET);
-}
-
 BOOL CGetSetOptions::SetQuickPasteSize(CSize size)
 {
 	BOOL bRet = SetResolutionProfileLong("QuickPasteCX", size.cx);
@@ -920,16 +927,6 @@ void CGetSetOptions::GetQuickPastePoint(CPoint &point)
 {
 	point.x = GetResolutionProfileLong("QuickPasteX", 300);
 	point.y = GetResolutionProfileLong("QuickPasteY", 300);
-}
-
-long CGetSetOptions::GetCopyGap()
-{
-	return GetProfileLong("CopyGap", 150);
-}
-
-void CGetSetOptions::SetCopyGap(long lGap)
-{
-	SetProfileLong("CopyGap", lGap);
 }
 
 BOOL CGetSetOptions::SetDBPathOld(CString csPath)
@@ -997,27 +994,12 @@ BOOL CGetSetOptions::GetCheckForExpiredEntries()
 	return GetProfileLong("CheckForExpiredEntries", FALSE);
 }
 
-void CGetSetOptions::SetMaxEntries(long lVal)
-{
-	SetProfileLong("MaxEntries", lVal);
-}
-
 long CGetSetOptions::GetMaxEntries()
 {
 	long lMax = 500;
 	if(GetIsPortableDitto())
 		lMax = 100;
 	return GetProfileLong("MaxEntries", lMax);
-}
-
-void CGetSetOptions::SetExpiredEntries(long lVal)
-{
-	SetProfileLong("ExpiredEntries", lVal);
-}
-
-long CGetSetOptions::GetExpiredEntries()
-{
-	return GetProfileLong("ExpiredEntries", 5);
 }
 
 void CGetSetOptions::SetTripCopyCount(long lVal)
@@ -1032,11 +1014,6 @@ void CGetSetOptions::SetTripCopyCount(long lVal)
 	SetProfileLong("TripCopies", lVal);
 }
 
-long CGetSetOptions::GetTripCopyCount()
-{
-	return GetProfileLong("TripCopies", 0);
-}
-
 void CGetSetOptions::SetTripPasteCount(long lVal)
 {
 	// negative means a relative offset
@@ -1049,22 +1026,12 @@ void CGetSetOptions::SetTripPasteCount(long lVal)
 	SetProfileLong("TripPastes", lVal);
 }
 
-long CGetSetOptions::GetTripPasteCount()
-{
-	return GetProfileLong("TripPastes", 0);
-}
-
 void CGetSetOptions::SetTripDate(long lDate)
 {
 	if(lDate == -1)
 		lDate = (long)CTime::GetCurrentTime().GetTime();
 
 	SetProfileLong("TripDate", lDate);
-}
-
-long CGetSetOptions::GetTripDate()
-{
-	return GetProfileLong("TripDate", 0);
 }
 
 void CGetSetOptions::SetTotalCopyCount(long lVal)
@@ -1079,11 +1046,6 @@ void CGetSetOptions::SetTotalCopyCount(long lVal)
 	SetProfileLong("TotalCopies", lVal);
 }
 
-long CGetSetOptions::GetTotalCopyCount()
-{
-	return GetProfileLong("TotalCopies", 0);
-}
-
 void CGetSetOptions::SetTotalPasteCount(long lVal)
 {
 	// negative means a relative offset
@@ -1096,22 +1058,12 @@ void CGetSetOptions::SetTotalPasteCount(long lVal)
 	SetProfileLong("TotalPastes", lVal);
 }
 
-long CGetSetOptions::GetTotalPasteCount()
-{
-	return GetProfileLong("TotalPastes", 0);
-}
-
 void CGetSetOptions::SetTotalDate(long lDate)
 {
 	if(lDate == -1)
 		lDate = (long)CTime::GetCurrentTime().GetTime();
 
 	SetProfileLong("TotalDate", lDate);
-}
-
-long CGetSetOptions::GetTotalDate()
-{
-	return GetProfileLong("TotalDate", 0);
 }
 
 CString	CGetSetOptions::GetUpdateFilePath()			
@@ -1132,10 +1084,6 @@ BOOL CGetSetOptions::SetUpdateInstallPath(CString cs)
 	return SetProfileString("UpdateInstallPath", cs);	
 }
 
-long CGetSetOptions::GetLastUpdate()			
-{ 
-	return GetProfileLong("LastUpdateDay", 0);		
-}
 long CGetSetOptions::SetLastUpdate(long lValue)	
 { 
 	return SetProfileLong("LastUpdateDay", lValue);	
@@ -1219,24 +1167,6 @@ BOOL CGetSetOptions::GetShowTextForFirstTenHotKeys()
 	return GetProfileLong("ShowTextForFirstTenHotKeys", TRUE);	
 }
 
-void CGetSetOptions::SetMainHWND(long lhWnd)	
-{	
-	SetProfileLong("MainhWnd", lhWnd);		
-}
-long CGetSetOptions::GetMainHWND()				
-{	
-	return GetProfileLong("MainhWnd", 0);	
-}
-
-void CGetSetOptions::SetCaptionPos(long lPos)	
-{	
-	SetProfileLong("CaptionPos", lPos);					
-}
-long CGetSetOptions::GetCaptionPos()			
-{	
-	return GetProfileLong("CaptionPos", CAPTION_RIGHT);	
-}
-
 void CGetSetOptions::SetAutoHide(BOOL bAutoHide)
 {	
 	SetProfileLong("AutoHide", bAutoHide);					
@@ -1250,10 +1180,6 @@ void CGetSetOptions::SetDescTextSize(long lSize)
 {	
 	SetProfileLong("DescTextSize", lSize); 
 	m_bDescTextSize = lSize; 
-}
-long CGetSetOptions::GetDescTextSize()			
-{	
-	return GetProfileLong("DescTextSize", 500); 
 }
 
 void CGetSetOptions::SetDescShowLeadingWhiteSpace(BOOL bVal)
@@ -1280,10 +1206,6 @@ void CGetSetOptions::SetDoubleClickingOnCaptionDoes(long lOption)
 {	
 	SetProfileLong("DoubleClickingOnCaptionDoes", lOption); 
 	m_bDoubleClickingOnCaptionDoes = lOption; 
-}
-long CGetSetOptions::GetDoubleClickingOnCaptionDoes()				
-{	
-	return GetProfileLong("DoubleClickingOnCaptionDoes", TOGGLES_ALLWAYS_ON_TOP); 
 }
 
 void CGetSetOptions::SetPrompForNewGroupName(BOOL bOption)	
@@ -1399,11 +1321,6 @@ void CGetSetOptions::SetPort(long lPort)
 {
 	m_lPort = lPort;
 	SetProfileLong("SendRecvPort", lPort);
-}
-
-long CGetSetOptions::GetPort()
-{
-	return GetProfileLong("SendRecvPort", 23443);
 }
 
 BOOL CGetSetOptions::GetDisableRecieve()
@@ -1633,11 +1550,6 @@ BOOL CGetSetOptions::GetShowAllClipsInMainList()
 	return GetProfileLong("ShowAllClipsInMainList", TRUE);
 }
 
-long CGetSetOptions::GetMaxClipSizeInBytes()
-{
-	return GetProfileLong("MaxClipSizeInBytes", 0);
-}
-
 void CGetSetOptions::SetMaxClipSizeInBytes(long lSize)
 {
 	m_lMaxClipSizeInBytes = lSize;
@@ -1663,11 +1575,6 @@ void CGetSetOptions::SetSaveClipDelay(DWORD dwDelay)
 {
 	m_dwSaveClipDelay = dwDelay;
 	SetProfileLong("SaveClipDelay", dwDelay);
-}
-
-long CGetSetOptions::GetProcessDrawClipboardDelay()
-{
-	return GetProfileLong("ProcessDrawClipboardDelay", 100);
 }
 
 void CGetSetOptions::SetProcessDrawClipboardDelay(long lDelay)
@@ -1827,16 +1734,6 @@ CString CGetSetOptions::GetPath(long lPathID)
 	CreateDirectory(csDir, NULL);
 
 	return csDir;
-}
-
-long CGetSetOptions::GetDittoRestoreClipboardDelay()
-{
-	return GetProfileLong("RestoreClipboardDelay", 750);
-
-}
-void CGetSetOptions::SetDittoRestoreClipboardDelay(long lDelay)
-{
-	SetProfileLong("RestoreClipboardDelay", lDelay);
 }
 
 void CGetSetOptions::GetCopyBufferItem(int nPos, CCopyBufferItem &Item)
@@ -2781,11 +2678,6 @@ void CGetSetOptions::SetPasteScriptsXml(CString val)
 	SetProfileString(_T("PasteScriptsXml"), val);
 }
 
-long CGetSetOptions::GetToolTipTimeout()
-{
-	return GetProfileLong("ToolTipTimeout", -1);
-}
-
 void CGetSetOptions::SetToolTipTimeout(long val)
 {
 	m_tooltipTimeout = val;
@@ -3028,7 +2920,6 @@ BOOL CGetSetOptions::GetSupportAllTypes()
 
 void CGetSetOptions::SetSupportAllTypes(BOOL val)
 {
-	m_refreshViewAfterPasting = val;
 	SetProfileLong("SupportAllTypes", val);
 }
 

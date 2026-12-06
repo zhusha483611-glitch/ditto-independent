@@ -564,11 +564,9 @@
     <ClCompile Include="src\DittoAddins.cpp" />
     <ClCompile Include="src\DittoChaiScript.cpp" />
     <ClCompile Include="src\DittoCopyBuffer.cpp" />
-    <ClCompile Include="src\DittoDropTarget.cpp" />
     <ClCompile Include="src\DittoPopupWindow.cpp" />
     <ClCompile Include="src\DittoRulerRichEditCtrl.cpp" />
     <ClCompile Include="src\DittoWindow.cpp" />
-    <ClCompile Include="src\DPI.cpp" />
     <ClCompile Include="src\DwmTheme.cpp" />
     <ClCompile Include="src\FluentButton.cpp" />
     <ClCompile Include="src\FluentOptionPaint.cpp" />
@@ -608,17 +606,14 @@
     <ClCompile Include="src\ImageFormatAggregator.cpp" />
     <ClCompile Include="src\ImageHelper.cpp" />
     <ClCompile Include="src\ImageViewer.cpp" />
-    <ClCompile Include="src\MagneticWnd.cpp" />
     <ClCompile Include="src\MainFrm.cpp" />
     <ClCompile Include="src\MainFrmThread.cpp" />
     <ClCompile Include="src\MainTableFunctions.cpp" />
     <ClCompile Include="src\Md5.cpp" />
-    <ClCompile Include="src\MessagePumpThread.cpp" />
     <ClCompile Include="src\Misc.cpp" />
     <ClCompile Include="src\ModernScrollBar.cpp" />
     <ClCompile Include="src\MoveToGroupDlg.cpp" />
     <ClCompile Include="src\MultiLanguage.cpp" />
-    <ClCompile Include="src\MyDropTarget.cpp" />
     <ClCompile Include="src\NoDbFrameWnd.cpp" />
     <ClCompile Include="src\NTray.cpp" />
     <ClCompile Include="src\NumberEdit.cpp" />
@@ -712,7 +707,6 @@
     </ClCompile>
     <ClCompile Include="src\QuickPaste.cpp" />
     <ClCompile Include="src\QuickPasteKeyboard.cpp" />
-    <ClCompile Include="src\RecieveFile.cpp" />
     <ClCompile Include="src\RecieveSocket.cpp" />
     <ClCompile Include="src\RegExFilterHelper.cpp" />
     <ClCompile Include="src\RichEditCtrlEx.cpp" />
@@ -730,7 +724,6 @@
     <ClCompile Include="src\SaveAnimation.cpp" />
     <ClCompile Include="src\ScriptEditor.cpp" />
     <ClCompile Include="src\ScrollHelper.cpp" />
-    <ClCompile Include="src\SearchEditBox.cpp" />
     <ClCompile Include="src\Sidebar.cpp" />
     <ClCompile Include="src\SelectDB.cpp" />
     <ClCompile Include="src\SendKeys.cpp" />
@@ -755,7 +748,6 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\SymbolEdit.cpp" />
-    <ClCompile Include="src\SystemTray.cpp" />
     <ClCompile Include="src\TabCtrl.cpp" />
     <ClCompile Include="src\Theme.cpp" />
     <ClCompile Include="src\ToolTipEx.cpp" />
@@ -792,6 +784,7 @@
     <ClInclude Include="src\ChaiScriptOnCopy.h" />
     <ClInclude Include="src\ChaiScriptXml.h" />
     <ClInclude Include="src\Client.h" />
+    <ClInclude Include="src\ClipAggregatorBuffer.h" />
     <ClInclude Include="src\Clip.h" />
     <ClInclude Include="src\ClipboardSaveRestore.h" />
     <ClInclude Include="src\ClipboardViewer.h" />
@@ -819,7 +812,6 @@
     <ClInclude Include="src\DittoAddins.h" />
     <ClInclude Include="src\DittoChaiScript.h" />
     <ClInclude Include="src\DittoCopyBuffer.h" />
-    <ClInclude Include="src\DittoDropTarget.h" />
     <ClInclude Include="src\DittoPopupWindow.h" />
     <ClInclude Include="src\DittoRulerRichEditCtrl.h" />
     <ClInclude Include="src\DittoWindow.h" />
@@ -853,7 +845,6 @@
     <ClInclude Include="src\HListBox.h" />
     <ClInclude Include="src\HotKeys.h" />
     <ClInclude Include="src\HTMLFormatAggregator.h" />
-    <ClInclude Include="src\httplib.h" />
     <ClInclude Include="src\HyperLink.h" />
     <ClInclude Include="src\IClipAggregator.h" />
     <ClInclude Include="src\ICU_String.h" />
@@ -861,25 +852,23 @@
     <ClInclude Include="src\ImageHelper.h" />
     <ClInclude Include="src\ImageViewer.h" />
     <ClInclude Include="src\ListQueryBuilder.h" />
-    <ClInclude Include="src\MagneticWnd.h" />
     <ClInclude Include="src\MainFrm.h" />
     <ClInclude Include="src\MainFrmThread.h" />
     <ClInclude Include="src\MainTableFunctions.h" />
     <ClInclude Include="src\Md5.h" />
     <ClInclude Include="src\memdc.h" />
-    <ClInclude Include="src\MessagePumpThread.h" />
     <ClInclude Include="src\Misc.h" />
     <ClInclude Include="src\ModernScrollBar.h" />
     <ClInclude Include="src\MoveToGroupDlg.h" />
     <ClInclude Include="src\Sidebar.h" />
     <ClInclude Include="src\MultiLanguage.h" />
-    <ClInclude Include="src\MyDropTarget.h" />
     <ClInclude Include="src\NoDbFrameWnd.h" />
     <ClInclude Include="src\NTray.h" />
     <ClInclude Include="src\NumberEdit.h" />
     <ClInclude Include="src\OleClipSource.h" />
     <ClInclude Include="src\OptionFriends.h" />
     <ClInclude Include="src\Options.h" />
+    <ClInclude Include="src\OptionsProfileLongAccessors.inl" />
     <ClInclude Include="src\OptionsCopyBuffers.h" />
     <ClInclude Include="src\OptionsGeneral.h" />
     <ClInclude Include="src\OptionsKeyBoard.h" />
@@ -912,7 +901,6 @@
     <ClInclude Include="src\QRCode\split.h" />
     <ClInclude Include="src\QuickPaste.h" />
     <ClInclude Include="src\QuickPasteKeyboard.h" />
-    <ClInclude Include="src\RecieveFile.h" />
     <ClInclude Include="src\RecieveSocket.h" />
     <ClInclude Include="src\RegExFilterHelper.h" />
     <ClInclude Include="src\RichEditCtrlEx.h" />
@@ -931,7 +919,6 @@
     <ClInclude Include="src\SaveAnimation.h" />
     <ClInclude Include="src\ScriptEditor.h" />
     <ClInclude Include="src\ScrollHelper.h" />
-    <ClInclude Include="src\SearchEditBox.h" />
     <ClInclude Include="src\SelectDB.h" />
     <ClInclude Include="src\SendKeys.h" />
     <ClInclude Include="src\SendMail.h" />
@@ -947,7 +934,6 @@
     <ClInclude Include="src\sqlite\sqlite3mc_amalgamation.h" />
     <ClInclude Include="src\StdAfx.h" />
     <ClInclude Include="src\SymbolEdit.h" />
-    <ClInclude Include="src\SystemTray.h" />
     <ClInclude Include="src\TabCtrl.h" />
     <ClInclude Include="src\Theme.h" />
     <ClInclude Include="src\ThemeColorMath.h" />
@@ -1248,4 +1234,9 @@
       <UserProperties RESOURCE_FILE="CP_Main.rc" />
     </VisualStudio>
   </ProjectExtensions>
+  <ItemGroup>
+    <None Include="tests\test_network_wire_compat.cpp" />
+    <None Include="tests\run_network_wire_compat.py" />
+    <None Include="tests\test_network_socket_io.py" />
+  </ItemGroup>
 </Project>

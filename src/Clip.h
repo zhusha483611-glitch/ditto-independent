@@ -180,11 +180,12 @@ public:
 	void MakeLastGroupOrder();
 	void MakeStickyTop(int parentId);
 	void MakeStickyLast(int parentId);
+	bool SetOrderEndpoint(int parentId, bool sticky, bool first);
 	bool RemoveStickySetting(int parentId);
 	BOOL LoadMainTable(int id);
 	DWORD GenerateCRC();
-	void MoveUp(int parentId);
-	void MoveDown(int parentId);
+	bool MoveUp(int parentId, const CString& filter = _T(""), const ARRAY* selectedIds = NULL);
+	bool MoveDown(int parentId, const CString& filter = _T(""), const ARRAY* selectedIds = NULL);
 	bool SaveFromEditWnd(BOOL bUpdateDesc);
 
 	CStringW GetUnicodeTextFormat();
@@ -221,6 +222,8 @@ protected:
 	bool AddToMainTable();
 	bool AddToDataTable();
 	int FindDuplicate();
+	bool HasSameFormats(int clipId);
+	bool MoveOrder(int parentId, const CString& filter, bool moveUp, const ARRAY* selectedIds = NULL);
 
 	AddToDbStickyEnum::AddToDbSticky m_addToDbStickyEnum;
 };

@@ -63,21 +63,18 @@ inline std::wstring StarredFilterSql()
 	return L"Main.bIsGroup = 0 AND Main.lDontAutoDelete > 0";
 }
 
-// QPasteWnd.cpp:1560-1563 (starred + top-level sort). WHY this exact key
-// order: it matches the Main_TopLevel covering index
-// (stickyClipOrder DESC, bIsGroup ASC, clipOrder DESC) so the paged SELECT
-// seeks instead of sorting.
+// Main/starred ordering. Keep the leading keys aligned with the main-list
+// index; lID gives otherwise tied clips deterministic page positions.
 inline std::wstring MainSortSql()
 {
-	return L"Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC";
+	return L"Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC, Main.lID DESC";
 }
 
-// QPasteWnd.cpp:1595-1597 (group-view sort). WHY the group key order: it
-// matches Main_InGroup2 (lParentId, stickyClipGroupOrder DESC, bIsGroup,
-// clipGroupOrder DESC).
+// Group ordering uses the same priority rules with the group-specific keys
+// and the same unique ID tie-break as the main view.
 inline std::wstring GroupSortSql()
 {
-	return L"Main.stickyClipGroupOrder DESC, Main.bIsGroup ASC, Main.clipGroupOrder DESC";
+	return L"Main.stickyClipGroupOrder DESC, Main.bIsGroup ASC, Main.clipGroupOrder DESC, Main.lID DESC";
 }
 
 // QPasteWnd.cpp:1574-1589. Top-level (m_GroupID < 0) filter. WHY three
@@ -477,23 +474,42 @@ inline std::wstring BuildDataBatchSql(const std::vector<int>& ids)
 		JoinIdList(ids) + L") ORDER BY lParentID, Data.lID desc";
 }
 
-// GoToEntry rank (CQPasteWnd::OnMenuGoToEntry, src/QPasteWnd.cpp:7160).
-// RANK() (not ROW_NUMBER()) so tied sort keys share one index, exactly
-// like the old COUNT(*)-of-strictly-before fallback query: RANK - 1 equals
-// that COUNT for every row, ties included. Ties are real -- the sort key
-// (stickyClipOrder, bIsGroup, clipOrder) can repeat (e.g. migrated clips
-// sharing clipOrder) -- so ROW_NUMBER()'s distinct positions would scroll
-// to the wrong row after a tie. Verified by a full old-vs-new sweep on
-// the baseline DB copy, including a synthetic full-key tie pair.
-// The ORDER BY reuses MainSortSql() so the window key can never drift from
-// the list sort. Returns no row when the target is excluded by the filter;
-// the caller then falls back to the COUNT shape, preserving the old scroll
-// position in that case too.
-inline std::wstring BuildGoToRankSql(const std::wstring& filter, int targetId)
+// Count the rows strictly before the target using the same complete ordering
+// as the list. Read REAL keys directly from the target row: formatting them as
+// integers or decimal literals loses the fractional order assigned by moves.
+// The membership guard returns no row when the target is outside this view.
+inline std::wstring BuildGoToRankSql(const std::wstring& filter, int targetId, bool groupSort = false)
 {
-	return L"SELECT rank FROM (SELECT Main.lID, RANK() OVER (ORDER BY " +
-		MainSortSql() + L") - 1 AS rank FROM Main where " + filter +
-		L") WHERE lID = " + std::to_wstring(targetId);
+	const std::wstring fields[] = {
+		groupSort ? L"stickyClipGroupOrder" : L"stickyClipOrder",
+		L"bIsGroup",
+		groupSort ? L"clipGroupOrder" : L"clipOrder",
+		L"lID"
+	};
+	const bool descending[] = { true, false, true, true };
+	const std::wstring predicate = filter.empty() ? L"0" : filter;
+	std::wstring counts;
+	std::wstring equal;
+	for (int i = 0; i < 4; ++i)
+	{
+		const std::wstring current = L"Main." + fields[i];
+		const std::wstring target = L"Target." + fields[i];
+		if (!counts.empty())
+			counts += L" UNION ALL ";
+		counts += L"SELECT COUNT(*) AS n FROM Main WHERE (" + predicate + L") AND " +
+			equal + current + (descending[i] ? L" > " : L" < ") + target;
+		// Keep the mutually exclusive key ranges separate so each COUNT can
+		// use the ordering index instead of scanning one large OR predicate.
+		// SQLite places NULL last for DESC and first for ASC.
+		counts += L" UNION ALL SELECT COUNT(*) AS n FROM Main WHERE (" + predicate + L") AND " + equal;
+		counts += descending[i]
+			? current + L" IS NOT NULL AND " + target + L" IS NULL"
+			: current + L" IS NULL AND " + target + L" IS NOT NULL";
+		equal += current + L" IS " + target + L" AND ";
+	}
+	return L"SELECT (SELECT SUM(n) FROM (" + counts +
+		L")) AS rank FROM Main AS Target WHERE Target.lID = " + std::to_wstring(targetId) +
+		L" AND EXISTS (SELECT 1 FROM Main WHERE Main.lID = Target.lID AND (" + predicate + L"))";
 }
 
 } // namespace ListQuery

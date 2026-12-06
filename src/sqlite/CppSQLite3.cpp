@@ -30,6 +30,7 @@
 #include <cstdlib>
 #include "..\UnicodeMacros.h"
 #include <regex>
+#include "../../Shared/TextConvert.h"
 
 
 // Named constant for passing to CppSQLite3Exception when passing it a string
@@ -805,6 +806,24 @@ void CppSQLite3DB::open(const TCHAR* szFile)
 		throw CppSQLite3Exception(nRet, (TCHAR*)szError, DONT_DELETE_MSG);
 	}
 
+	ConfigureConnection();
+}
+
+void CppSQLite3DB::openReadOnly(const TCHAR* szFile)
+{
+	CStringA utf8 = CTextConvert::UnicodeToUTF8(szFile);
+	int result = sqlite3_open_v2(utf8, &mpDB, SQLITE_OPEN_READONLY, NULL);
+	m_dbFile = szFile;
+	if (result != SQLITE_OK)
+	{
+		SQLITE3_ERRMSG(mpDB);
+		throw CppSQLite3Exception(result, (TCHAR*)szError, DONT_DELETE_MSG);
+	}
+	ConfigureConnection();
+}
+
+void CppSQLite3DB::ConfigureConnection()
+{
 	int ret = sqlite3_create_function(mpDB, "regexp", 2, SQLITE_ANY, 0, &sqlite_regexp, 0, 0);
 
 	setBusyTimeout(mnBusyTimeoutMs);

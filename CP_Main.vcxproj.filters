@@ -112,16 +112,10 @@
     <ClCompile Include="src\DittoCopyBuffer.cpp">
       <Filter>src</Filter>
     </ClCompile>
-    <ClCompile Include="src\DittoDropTarget.cpp">
-      <Filter>src</Filter>
-    </ClCompile>
     <ClCompile Include="src\DittoPopupWindow.cpp">
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\DittoWindow.cpp">
-      <Filter>src</Filter>
-    </ClCompile>
-    <ClCompile Include="src\DPI.cpp">
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\EditWithButton.cpp">
@@ -202,9 +196,6 @@
     <ClCompile Include="src\ImageViewer.cpp">
       <Filter>src</Filter>
     </ClCompile>
-    <ClCompile Include="src\MagneticWnd.cpp">
-      <Filter>src</Filter>
-    </ClCompile>
     <ClCompile Include="src\MainFrm.cpp">
       <Filter>src</Filter>
     </ClCompile>
@@ -217,9 +208,6 @@
     <ClCompile Include="src\Md5.cpp">
       <Filter>src</Filter>
     </ClCompile>
-    <ClCompile Include="src\MessagePumpThread.cpp">
-      <Filter>src</Filter>
-    </ClCompile>
     <ClCompile Include="src\Misc.cpp">
       <Filter>src</Filter>
     </ClCompile>
@@ -227,9 +215,6 @@
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\MultiLanguage.cpp">
-      <Filter>src</Filter>
-    </ClCompile>
-    <ClCompile Include="src\MyDropTarget.cpp">
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\NoDbFrameWnd.cpp">
@@ -310,9 +295,6 @@
     <ClCompile Include="src\QuickPasteKeyboard.cpp">
       <Filter>src</Filter>
     </ClCompile>
-    <ClCompile Include="src\RecieveFile.cpp">
-      <Filter>src</Filter>
-    </ClCompile>
     <ClCompile Include="src\RecieveSocket.cpp">
       <Filter>src</Filter>
     </ClCompile>
@@ -332,9 +314,6 @@
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\ScrollHelper.cpp">
-      <Filter>src</Filter>
-    </ClCompile>
-    <ClCompile Include="src\SearchEditBox.cpp">
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\Sidebar.cpp">
@@ -371,9 +350,6 @@
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\SymbolEdit.cpp">
-      <Filter>src</Filter>
-    </ClCompile>
-    <ClCompile Include="src\SystemTray.cpp">
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\TabCtrl.cpp">
@@ -550,6 +526,9 @@
     <ClInclude Include="src\Client.h">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="src\ClipAggregatorBuffer.h">
+      <Filter>src</Filter>
+    </ClInclude>
     <ClInclude Include="src\Clip.h">
       <Filter>src</Filter>
     </ClInclude>
@@ -623,9 +602,6 @@
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\DittoCopyBuffer.h">
-      <Filter>src</Filter>
-    </ClInclude>
-    <ClInclude Include="src\DittoDropTarget.h">
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\DittoPopupWindow.h">
@@ -721,9 +697,6 @@
     <ClInclude Include="src\HTMLFormatAggregator.h">
       <Filter>src</Filter>
     </ClInclude>
-    <ClInclude Include="src\httplib.h">
-      <Filter>src</Filter>
-    </ClInclude>
     <ClInclude Include="src\HyperLink.h">
       <Filter>src</Filter>
     </ClInclude>
@@ -745,9 +718,6 @@
     <ClInclude Include="src\ListQueryBuilder.h">
       <Filter>src</Filter>
     </ClInclude>
-    <ClInclude Include="src\MagneticWnd.h">
-      <Filter>src</Filter>
-    </ClInclude>
     <ClInclude Include="src\MainFrm.h">
       <Filter>src</Filter>
     </ClInclude>
@@ -763,9 +733,6 @@
     <ClInclude Include="src\memdc.h">
       <Filter>src</Filter>
     </ClInclude>
-    <ClInclude Include="src\MessagePumpThread.h">
-      <Filter>src</Filter>
-    </ClInclude>
     <ClInclude Include="src\Misc.h">
       <Filter>src</Filter>
     </ClInclude>
@@ -773,9 +740,6 @@
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\MultiLanguage.h">
-      <Filter>src</Filter>
-    </ClInclude>
-    <ClInclude Include="src\MyDropTarget.h">
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\NoDbFrameWnd.h">
@@ -794,6 +758,9 @@
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\Options.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\OptionsProfileLongAccessors.inl">
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\OptionsCopyBuffers.h">
@@ -856,9 +823,6 @@
     <ClInclude Include="src\QuickPasteKeyboard.h">
       <Filter>src</Filter>
     </ClInclude>
-    <ClInclude Include="src\RecieveFile.h">
-      <Filter>src</Filter>
-    </ClInclude>
     <ClInclude Include="src\RecieveSocket.h">
       <Filter>src</Filter>
     </ClInclude>
@@ -878,9 +842,6 @@
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\ScrollHelper.h">
-      <Filter>src</Filter>
-    </ClInclude>
-    <ClInclude Include="src\SearchEditBox.h">
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\SelectDB.h">
@@ -920,9 +881,6 @@
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\SymbolEdit.h">
-      <Filter>src</Filter>
-    </ClInclude>
-    <ClInclude Include="src\SystemTray.h">
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\TabCtrl.h">
@@ -1724,5 +1682,10 @@
     <Image Include="res\bmp00010.bmp" />
     <Image Include="res\bmp00011.bmp" />
     <Image Include="res\bmp00012.bmp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="tests\test_network_wire_compat.cpp" />
+    <None Include="tests\run_network_wire_compat.py" />
+    <None Include="tests\test_network_socket_io.py" />
   </ItemGroup>
 </Project>

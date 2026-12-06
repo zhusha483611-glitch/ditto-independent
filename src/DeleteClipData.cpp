@@ -8,6 +8,7 @@
 #include "Misc.h"
 #include "ProgressWnd.h"
 #include <algorithm>
+#include <set>
 #include "../Shared/TextConvert.h"
 #include "../resource.h"
 #include "CopyProperties.h"
@@ -19,6 +20,8 @@ IMPLEMENT_DYNAMIC(CDeleteClipData, CFluentDialog)
 
 CDeleteClipData::CDeleteClipData(CWnd* pParent /*=NULL*/)
 	: CFluentDialog(CDeleteClipData::IDD, pParent)
+	, m_sortColumn(-1)
+	, m_sortDescending(true)
 	, m_pDescriptionWindow(nullptr)
 	, m_clipTitle(_T(""))
 	, m_filterByClipTitle(FALSE)
@@ -171,7 +174,7 @@ void CDeleteClipData::LoadItems()
 	CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT Main.lID, Main.mText, Main.lDate, Main.lastPasteDate, Main.QuickPasteText, Data.lID AS DataID, Data.strClipBoardFormat, length(Data.ooData) AS DataLength ")
 													_T("FROM Data ")
 													_T("INNER JOIN Main on Main.lID = Data.lParentID ")
-													_T("ORDER BY length(ooData) DESC"));
+													_T("ORDER BY length(ooData) DESC, Data.lID DESC"));
 
 	int row = 0;
 	while (q.eof() == false)
@@ -745,126 +748,176 @@ void CDeleteClipData::OnBnClickedCheckDataFormat()
 	::SetFocus(::GetDlgItem(m_hWnd, IDC_COMBO_DATA_FORMAT));
 }
 
+// A clip may have multiple Data rows. Break every visible-key tie by the
+// unique Data ID so repeated sorts do not permute equivalent rows.
 static bool SortByIDDesc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_lID > a2.m_lID;
+	return a1.m_lID != a2.m_lID
+		? a1.m_lID > a2.m_lID : a1.m_DatalID > a2.m_DatalID;
 }
 static bool SortByIDAsc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_lID < a2.m_lID;
+	return a1.m_lID != a2.m_lID
+		? a1.m_lID < a2.m_lID : a1.m_DatalID < a2.m_DatalID;
 }
 
 
 static bool SortByTitleDesc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_Desc > a2.m_Desc;
+	return a1.m_Desc != a2.m_Desc
+		? a1.m_Desc > a2.m_Desc : a1.m_DatalID > a2.m_DatalID;
 }
 static bool SortByTitleAsc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_Desc < a2.m_Desc;
+	return a1.m_Desc != a2.m_Desc
+		? a1.m_Desc < a2.m_Desc : a1.m_DatalID < a2.m_DatalID;
 }
 
 
-static bool SortByQuickPaste(const CDeleteData& a1, const CDeleteData& a2)
+static bool SortByQuickPasteDesc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_quickPasteText > a2.m_quickPasteText;
+	return a1.m_quickPasteText != a2.m_quickPasteText
+		? a1.m_quickPasteText > a2.m_quickPasteText : a1.m_DatalID > a2.m_DatalID;
+}
+static bool SortByQuickPasteAsc(const CDeleteData& a1, const CDeleteData& a2)
+{
+	return a1.m_quickPasteText != a2.m_quickPasteText
+		? a1.m_quickPasteText < a2.m_quickPasteText : a1.m_DatalID < a2.m_DatalID;
 }
 
 static bool SortByCreatedDateDesc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_createdDateTime > a2.m_createdDateTime;
+	return a1.m_createdDateTime != a2.m_createdDateTime
+		? a1.m_createdDateTime > a2.m_createdDateTime : a1.m_DatalID > a2.m_DatalID;
 }
 
 static bool SortByLastUsedDateDesc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_lastUsedDateTime > a2.m_lastUsedDateTime;
+	return a1.m_lastUsedDateTime != a2.m_lastUsedDateTime
+		? a1.m_lastUsedDateTime > a2.m_lastUsedDateTime : a1.m_DatalID > a2.m_DatalID;
 }
 
 static bool SortByFormatDesc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_clipboardFormat > a2.m_clipboardFormat;
+	return a1.m_clipboardFormat != a2.m_clipboardFormat
+		? a1.m_clipboardFormat > a2.m_clipboardFormat : a1.m_DatalID > a2.m_DatalID;
 }
 
 static bool SortByDataSizeDesc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_dataSize > a2.m_dataSize;
+	return a1.m_dataSize != a2.m_dataSize
+		? a1.m_dataSize > a2.m_dataSize : a1.m_DatalID > a2.m_DatalID;
 }
 
 
 
 static bool SortByCreatedDateAsc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_createdDateTime < a2.m_createdDateTime;
+	return a1.m_createdDateTime != a2.m_createdDateTime
+		? a1.m_createdDateTime < a2.m_createdDateTime : a1.m_DatalID < a2.m_DatalID;
 }
 
 static bool SortByLastUsedDateAsc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_lastUsedDateTime < a2.m_lastUsedDateTime;
+	return a1.m_lastUsedDateTime != a2.m_lastUsedDateTime
+		? a1.m_lastUsedDateTime < a2.m_lastUsedDateTime : a1.m_DatalID < a2.m_DatalID;
 }
 
 static bool SortByFormatAsc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_clipboardFormat < a2.m_clipboardFormat;
+	return a1.m_clipboardFormat != a2.m_clipboardFormat
+		? a1.m_clipboardFormat < a2.m_clipboardFormat : a1.m_DatalID < a2.m_DatalID;
 }
 
 static bool SortByDataSizeAsc(const CDeleteData& a1, const CDeleteData& a2)
 {
-	return a1.m_dataSize < a2.m_dataSize;
+	return a1.m_dataSize != a2.m_dataSize
+		? a1.m_dataSize < a2.m_dataSize : a1.m_DatalID < a2.m_DatalID;
 }
 
-bool desc = true;
 void CDeleteClipData::OnLvnColumnclickList2(NMHDR *pNMHDR, LRESULT *pResult)
 {
 	HD_NOTIFY *phdn = (HD_NOTIFY *)pNMHDR;
+	*pResult = 0;
+	if (m_applyingDelete || phdn->iItem < 0 || phdn->iItem > 6)
+	{
+		return;
+	}
+
+	std::set<long> selectedDataIds;
+	int selectedRow = -1;
+	while ((selectedRow = m_clipList.GetNextItem(selectedRow, LVNI_SELECTED)) != -1)
+	{
+		if (selectedRow < (int)m_data.size())
+			selectedDataIds.insert(m_data[selectedRow].m_DatalID);
+	}
+	int focusedRow = m_clipList.GetNextItem(-1, LVNI_FOCUSED);
+	long focusedDataId = (focusedRow >= 0 && focusedRow < (int)m_data.size()) ? m_data[focusedRow].m_DatalID : -1;
+	int selectionMark = m_clipList.GetSelectionMark();
+	long markedDataId = (selectionMark >= 0 && selectionMark < (int)m_data.size()) ? m_data[selectionMark].m_DatalID : -1;
+
+	m_sortDescending = (m_sortColumn == phdn->iItem) ? !m_sortDescending : true;
+	m_sortColumn = phdn->iItem;
 
 	switch (phdn->iItem)
 	{
 	case 0:
-		if (desc)
+		if (m_sortDescending)
 			std::sort(m_data.begin(), m_data.end(), SortByIDDesc);
 		else
 			std::sort(m_data.begin(), m_data.end(), SortByIDAsc);
 		break;
 	case 1:
-		if(desc)
+		if (m_sortDescending)
 			std::sort(m_data.begin(), m_data.end(), SortByTitleDesc);
 		else
 			std::sort(m_data.begin(), m_data.end(), SortByTitleAsc);
 		break;
 	case 2:
-		std::sort(m_data.begin(), m_data.end(), SortByQuickPaste);
+		if (m_sortDescending)
+			std::sort(m_data.begin(), m_data.end(), SortByQuickPasteDesc);
+		else
+			std::sort(m_data.begin(), m_data.end(), SortByQuickPasteAsc);
 		break;
 	case 3:
-		if(desc)
+		if (m_sortDescending)
 			std::sort(m_data.begin(), m_data.end(), SortByCreatedDateDesc);
 		else
 			std::sort(m_data.begin(), m_data.end(), SortByCreatedDateAsc);
 		break;
 	case 4:
-		if(desc)
+		if (m_sortDescending)
 			std::sort(m_data.begin(), m_data.end(), SortByLastUsedDateDesc);
 		else
 			std::sort(m_data.begin(), m_data.end(), SortByLastUsedDateAsc);
 		break;
 	case 5:
-		if(desc)
+		if (m_sortDescending)
 			std::sort(m_data.begin(), m_data.end(), SortByFormatDesc);
 		else
 			std::sort(m_data.begin(), m_data.end(), SortByFormatAsc);
 		break;
 	case 6:
-		if(desc)
+		if (m_sortDescending)
 			std::sort(m_data.begin(), m_data.end(), SortByDataSizeDesc);
 		else
 			std::sort(m_data.begin(), m_data.end(), SortByDataSizeAsc);
 		break;
 	}
 	
-	desc = !desc;
-
 	m_clipList.SetItemCountEx((int)m_data.size(), 0);
-
-	*pResult = 0;
+	m_clipList.SetItemState(-1, 0, LVIS_SELECTED | LVIS_FOCUSED);
+	m_clipList.SetSelectionMark(-1);
+	for (int row = 0; row < (int)m_data.size(); row++)
+	{
+		long dataId = m_data[row].m_DatalID;
+		if (selectedDataIds.find(dataId) != selectedDataIds.end())
+			m_clipList.SetItemState(row, LVIS_SELECTED, LVIS_SELECTED);
+		if (dataId == focusedDataId)
+			m_clipList.SetItemState(row, LVIS_FOCUSED, LVIS_FOCUSED);
+		if (dataId == markedDataId)
+			m_clipList.SetSelectionMark(row);
+	}
 }
 
 

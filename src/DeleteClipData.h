@@ -60,6 +60,8 @@ protected:
 	std::vector<CDeleteData> m_filteredOut;
 	bool m_applyingDelete;
 	bool m_cancelDelete;
+	int m_sortColumn;
+	bool m_sortDescending;
 
 	CToolTipEx* m_pDescriptionWindow;
 

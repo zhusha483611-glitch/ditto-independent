@@ -115,26 +115,23 @@ void CQuickPasteKeyboard::InitListCtrlCols()
 	m_list.InsertColumn(1, theApp.m_Language.GetString("QPCommand", "Command"), LVCFMT_LEFT, 350);
 }
 
+using KeyboardSortLabels = std::map<LPARAM, CString>;
+
 int CALLBACK MyCompareProc(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort)
 {
-	CListCtrl* pListCtrl = (CListCtrl*)lParamSort;
-
-	LVFINDINFO pInfo1, pInfo2;
-	pInfo1.flags = LVFI_PARAM;
-	pInfo2.flags = LVFI_PARAM;
-	pInfo1.lParam = lParam1;
-	pInfo2.lParam = lParam2;
-	int ind1 = pListCtrl->FindItem(&pInfo1);
-	int ind2 = pListCtrl->FindItem(&pInfo2);
-	CString strItem1 = pListCtrl->GetItemText(ind1, 1);
-	CString strItem2 = pListCtrl->GetItemText(ind2, 1);
-
-	return strItem1.CompareNoCase(strItem2);
+	// ListView contents are unstable during LVM_SORTITEMS. Compare the
+	// immutable labels captured while loading, without querying the control.
+	const auto& labels = *reinterpret_cast<const KeyboardSortLabels*>(lParamSort);
+	int result = labels.at(lParam1).CompareNoCase(labels.at(lParam2));
+	if (result != 0)
+		return result;
+	return (lParam1 > lParam2) - (lParam1 < lParam2);
 }
 
 void CQuickPasteKeyboard::LoadItems()
 {
 	m_list.DeleteAllItems();
+	KeyboardSortLabels sortLabels;
 
 	// Use the LV_ITEM structure to insert the items
 	LVITEM lvi;
@@ -168,6 +165,7 @@ void CQuickPasteKeyboard::LoadItems()
 			m_list.SetItemText(row, 1, col2);
 
 			m_list.SetItemData(row, i);
+			sortLabels[static_cast<LPARAM>(i)] = col2;
 			m_map[i] = ar;
 
 			row++;
@@ -202,13 +200,14 @@ void CQuickPasteKeyboard::LoadItems()
 		m_list.SetItemText(row, 1, col2);
 
 		m_list.SetItemData(row, dummyId);
+		sortLabels[static_cast<LPARAM>(dummyId)] = col2;
 		m_map[dummyId] = ar;
 
 		dummyId--;
 		row++;
 	}
 
-	m_list.SortItems(MyCompareProc, (LPARAM)&m_list);
+	m_list.SortItems(MyCompareProc, reinterpret_cast<LPARAM>(&sortLabels));
 
 	SelectedRow(0);
 }

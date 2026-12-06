@@ -1,0 +1,92 @@
+{
+  "base_commit": "adc1978478b30ecb000e6bd1bec9efa838b4aa3d",
+  "scope": "Current project review and minimal repairs; preexisting migration preserved",
+  "files": {
+    "scripts/export-independent-repository.py": {
+      "before_sha256": "3020ea2289b90617552b374075958a0715155b66fc86f725c19e0207a262280a",
+      "after_sha256": "3910a3cb1865509ef4e9798434c8d3135fb2ff9699b58aa8448f0091d3ab40a5"
+    },
+    "scripts/run-tests.py": {
+      "before_sha256": "a9cdad4064ed9efb42f4d9fda5e8773adb66de624d6823f34151c30f677e0e1c",
+      "after_sha256": "614d46b87b9d95cc46437e86cdeccec0517d97dc0aec8a046b201153a3ee99cd"
+    },
+    "src/CF_HDropAggregator.cpp": {
+      "before_sha256": "986052be8a4673c8143a376caedbfc7e32a1ff2948b19f848f13a05a2cc5c207",
+      "after_sha256": "34b30c192cba7cd34e660b0d7d0ffd6d27ed1a0087465c8a29a34cd86a0e4014"
+    },
+    "src/CF_UnicodeTextAggregator.cpp": {
+      "before_sha256": "df7b1d99b8cce5562bd4ab342ba8a1363fedfe5b2fb4dacac6ad61d74c6006c4",
+      "after_sha256": "cdf2bda30b7ff0d8a45df2a2fe8a07024ac4cfab0ca109227bb5dba0fb45fdfc"
+    },
+    "src/Clip.cpp": {
+      "before_sha256": "2a97a75c24d427e908ba7be56e0ba4bc22af74f121444975152ae72a0785fea0",
+      "after_sha256": "99daa0db9914b95dad0b095c53bead30ba4b3b9d7e7d5597309cde8c502e997a"
+    },
+    "src/ClipboardSaveRestore.cpp": {
+      "before_sha256": "5b426d7531cae0acc8eedd669d2480dc32a2b6b3457a191bd3e3d137f5b8dddf",
+      "after_sha256": "9149eec014a85ae816d1925a069f31495dddf38849f85d2e429b2e042614c90e"
+    },
+    "src/FileSend.cpp": {
+      "before_sha256": "d9498e4f558303ee53016d8f5fe74b31ccbc1cee8fa5a0c9c879a564599f0faf",
+      "after_sha256": "a124b68c434f273f4ca5e744f8d650726803729c39caacaa4bc9032ab0ab6506"
+    },
+    "src/FormatSQL.cpp": {
+      "before_sha256": "0bc9946d550e2072551b9c03af691ef5483b631432098e356843c35e0bea9816",
+      "after_sha256": "a8b3aac95bf19ab065d552a4d093280b42c6d06dc3639e6515bef10d550156ff"
+    },
+    "src/RecieveSocket.cpp": {
+      "before_sha256": "5ceab8d36d06ef5307af3d28c5523fdf50718602eb094ebd4a8673e963f7830c",
+      "after_sha256": "e88fcdfb439097763ad63b83ff5d43629c3af9731009fcc0cf11feffe002ff21"
+    },
+    "tests/run_network_wire_compat.py": {
+      "before_sha256": "4caac0dfc818899d35f5b0c38d70f73c6db8f7f4a3a5600d498f5565120ec634",
+      "after_sha256": "1ccda41b1d22c24ed56009489131f24739c99d40c1ea6b75218db34689ffa00c"
+    },
+    "tests/support/run_clip_aggregators.py": {
+      "before_sha256": "a8570a67692fd960878b635c21cba01d8a82832d97e4829c4c9e5c2e2a87257a",
+      "after_sha256": "ffeb0f99678985c62c9e32908719bb4eb6ac32e757d08084b7038d1b85a1098b"
+    },
+    "tests/test_network_socket_io.py": {
+      "before_sha256": "7f919766b9dbab98c66cb3f7c1bf5de83d2082a19b1cbce6cbfc84ec8cb33d0b",
+      "after_sha256": "df368343f5882e2df6175183b94d7887a79cc307f8b9ad7ffdd423547a3c4303"
+    },
+    "tests/test_network_wire_compat.cpp": {
+      "before_sha256": "352c96838e8df2213a0dffb55dabe6beb0203591d00c545ed0f55e62f5354d17",
+      "after_sha256": "2da509799605abb69d56838ae0683907db4d4caec1c343806b937a07a7bb61fc"
+    },
+    "tests/test_repository_export.py": {
+      "before_sha256": "611963a1a5a279ba79d3f02938d88f5a88949e5a09dbbef80ea07f487c4c333a",
+      "after_sha256": "55d80ec8a6a0454ad9ac6ec9869616e7059cbbf80dff2c9417ec1eb96a39a2a0"
+    },
+    "tests/test_format_sql_search.py": {
+      "before_sha256": null,
+      "after_sha256": "2325d8eb93b9ff3be373628d1edf3728aa60cc856c2020ac76743f6fba38ce7b"
+    },
+    "tests/test_hdrop_buffer_capacity.py": {
+      "before_sha256": null,
+      "after_sha256": "35e1e71c4cc69305a852a7e6f5e99baf9184dedaeb2aaafb9c0e6468619834de"
+    },
+    "tests/test_sanitizer_enforcement.py": {
+      "before_sha256": null,
+      "after_sha256": "e8dbd0a0ab89d3e9240890e315bdb7bd7dcc70b816e7afcbbcd6a2a2a56d3eb5"
+    }
+  },
+  "requirements": "Five parallel review perspectives; confirmed defects only; regression tests and independent re-verification",
+  "configured_quality_gates": [],
+  "gate_discovery": "omx executable unavailable; no .omx-config.json exists",
+  "validation": "16 passed, 0 failed, 4 Windows-only deferred; separate sanitized capacity test passed",
+  "lane_results": {
+    "review_core": "service/safety failures; no completed code-reviewer report; preliminary evidence not counted as approval",
+    "review_boundaries": "architect CLEAR for local search and parser repairs",
+    "review_edges": "search and clipboard capacity repairs completed",
+    "review_config": "export repair; independent sanitizer and clipboard PASS",
+    "review_tests": "sanitizer repair; independent network, exporter and clipboard PASS"
+  },
+  "merge_ready": false,
+  "limitations": [
+    "Required code-reviewer lane did not complete due platform restrictions",
+    "Native Windows/MFC build and integration not run",
+    "Exporter symlink checks not atomic against concurrent path swaps",
+    "XML parity lacks independent golden comparison"
+  ]
+}

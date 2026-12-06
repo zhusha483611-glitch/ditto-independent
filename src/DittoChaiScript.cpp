@@ -209,7 +209,7 @@ void CDittoChaiScript::AsciiTextReplaceRegex(std::string regex, std::string repl
 
 void CDittoChaiScript::SetMakeTopSticky()
 {
-	m_pClip->SetSaveToDbSticky(AddToDbStickyEnum::MAKE_LAST_STICKY);
+	m_pClip->SetSaveToDbSticky(AddToDbStickyEnum::MAKE_TOP_STICKY);
 }
 
 void CDittoChaiScript::SetMakeLastSticky()

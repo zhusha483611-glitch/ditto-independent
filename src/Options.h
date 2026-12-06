@@ -108,6 +108,22 @@ public:
 	static LPVOID GetProfileData(CString csName, DWORD &dwLength);
 	static BOOL	SetProfileData(CString csName, LPVOID lpData, DWORD dwLength);
 
+#define OPTION_LONG_GET(name, key, defaultValue) static long name();
+#define OPTION_LONG_SET_VOID(name, parameter, key) static void name(long parameter);
+#define OPTION_LONG_SET_BOOL(name, parameter, key) static BOOL name(long parameter);
+#define OPTION_LONG_GET_SET_VOID(getter, setter, parameter, key, defaultValue) \
+	static long getter(); \
+	static void setter(long parameter);
+#define OPTION_LONG_GET_SET_BOOL(getter, setter, parameter, key, defaultValue) \
+	static long getter(); \
+	static BOOL setter(long parameter);
+#include "OptionsProfileLongAccessors.inl"
+#undef OPTION_LONG_GET
+#undef OPTION_LONG_SET_VOID
+#undef OPTION_LONG_SET_BOOL
+#undef OPTION_LONG_GET_SET_VOID
+#undef OPTION_LONG_GET_SET_BOOL
+
 	static BOOL SetQuickPasteSize(CSize size);
 	static void GetQuickPasteSize(CSize &size);
 
@@ -122,13 +138,6 @@ public:
 
 	static long m_nLinesPerRow;
 	static BOOL SetLinesPerRow(long lLines);
-	static long GetLinesPerRow();
-
-	static BOOL SetQuickPastePosition(long lPosition);
-	static long GetQuickPastePosition();
-
-	static long GetCopyGap();
-	static void SetCopyGap(long lGap);
 
 	static BOOL SetDBPath(CString csPath);
 	static CString GetDBPath(bool resolvePath = true);
@@ -143,29 +152,19 @@ public:
 	static void SetCheckForExpiredEntries(BOOL bVal);
 	static BOOL GetCheckForExpiredEntries();
 
-	static void SetMaxEntries(long lVal);
 	static long GetMaxEntries();
 
-	static void SetExpiredEntries(long lVal);
-	static long GetExpiredEntries();
-
 	static void SetTripCopyCount(long lVal);
-	static long GetTripCopyCount();
 
 	static void SetTripPasteCount(long lVal);
-	static long GetTripPasteCount();
 
 	static void SetTripDate(long lDate);
-	static long GetTripDate();
 
 	static void SetTotalCopyCount(long lVal);
-	static long GetTotalCopyCount();
 
 	static void SetTotalPasteCount(long lVal);
-	static long GetTotalPasteCount();
 
 	static void SetTotalDate(long lDate);
-	static long GetTotalDate();
 
 	static CString	GetUpdateFilePath();
 	static BOOL		SetUpdateFilePath(CString cs);
@@ -173,7 +172,6 @@ public:
 	static CString	GetUpdateInstallPath();
 	static BOOL		SetUpdateInstallPath(CString cs);
 
-	static long		GetLastUpdate();
 	static long		SetLastUpdate(long lValue);
 
 	static BOOL		GetCheckForUpdates();
@@ -206,18 +204,11 @@ public:
 	static void		SetShowTextForFirstTenHotKeys(BOOL bVal);
 	static BOOL		GetShowTextForFirstTenHotKeys();
 
-	static void		SetMainHWND(long lhWnd);
-	static long		GetMainHWND();
-
-	static void		SetCaptionPos(long lPos);
-	static long		GetCaptionPos();
-
 	static void		SetAutoHide(BOOL bAutoHide);
 	static BOOL		GetAutoHide();
 
 	static long		m_bDescTextSize;
 	static void		SetDescTextSize(long lSize);
-	static long		GetDescTextSize();
 
 	static BOOL		m_bDescShowLeadingWhiteSpace;
 	static void		SetDescShowLeadingWhiteSpace(BOOL bVal);
@@ -229,7 +220,6 @@ public:
 
 	static long		m_bDoubleClickingOnCaptionDoes;
 	static void		SetDoubleClickingOnCaptionDoes(long lOption);
-	static long		GetDoubleClickingOnCaptionDoes();
 
 	static BOOL		m_bPrompForNewGroupName;
 	static void		SetPrompForNewGroupName(BOOL bOption);
@@ -259,7 +249,6 @@ public:
 
 	static long		m_lPort;
 	static void		SetPort(long lPort);
-	static long		GetPort();
 
 	static BOOL		GetDisableRecieve();
 	static void		SetDisableRecieve(BOOL bVal);
@@ -311,7 +300,6 @@ public:
 	static CString	GetExtraNetworkPassword(bool bFillArray);
 
 	static long		m_lMaxClipSizeInBytes;
-	static long		GetMaxClipSizeInBytes();
 	static void		SetMaxClipSizeInBytes(long lSize);
 
 	static CString	GetLanguageFile();
@@ -322,7 +310,6 @@ public:
 	static void		SetSaveClipDelay(DWORD dwDelay);
 
 	static long		m_lProcessDrawClipboardDelay;
-	static long		GetProcessDrawClipboardDelay();
 	static void		SetProcessDrawClipboardDelay(long lDelay);
 
 	static BOOL		m_bEnableDebugLogging;
@@ -354,9 +341,6 @@ public:
 	static CString  GetPath(long lPathID);
 
 	static __int64	nLastDbWriteTime;
-
-	static long		GetDittoRestoreClipboardDelay();
-	static void		SetDittoRestoreClipboardDelay(long lDelay);
 
 	static void		GetCopyBufferItem(int nPos, CCopyBufferItem &Item);
 	static void		SetCopyBufferItem(int nPos, CCopyBufferItem &Item);
@@ -614,7 +598,6 @@ public:
 	static void SetPasteScriptsXml(CString val);
 
 	static long m_tooltipTimeout;
-	static long GetToolTipTimeout();
 	static void SetToolTipTimeout(int long);
 
 	static CString GetPastSearchXml();

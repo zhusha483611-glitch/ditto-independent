@@ -289,6 +289,12 @@ static BOOL AcceptSendInfo(LPVOID lpData, long lOutSize, CSendInfo *pInfo)
 	if ((tmp.m_nSize == sizeNew && lOutSize >= sizeNew) ||
 		(tmp.m_nSize == sizeOld && lOutSize >= sizeOld))
 	{
+		// These fields are consumed by NUL-terminated string conversion APIs.
+		if (memchr(tmp.m_cIP, 0, sizeof(tmp.m_cIP)) == NULL ||
+			memchr(tmp.m_cComputerName, 0, sizeof(tmp.m_cComputerName)) == NULL ||
+			memchr(tmp.m_cDesc, 0, sizeof(tmp.m_cDesc)) == NULL)
+			return FALSE;
+
 		*pInfo = tmp;
 		return TRUE;
 	}
@@ -322,12 +328,10 @@ BOOL CRecieveSocket::RecieveCSendInfo(CSendInfo *pInfo)
 		}
 		else
 		{
-			// Wrong password or a truncated V2 packet. Only read on when the
-			// remainder is already pending: wrong-password must fail fast, never block.
-			u_long pending = 0;
-			if (ioctlsocket(m_Sock, FIONREAD, &pending) == 0 &&
-				pending >= (u_long)(v2enc - v1enc) &&
-				RecieveExactSize(pBuf + v1enc, v2enc - v1enc) &&
+			// A V2 tail may arrive after the V1-sized prefix. Read it with the
+			// configured timeout; FIONREAD cannot determine TCP frame completeness.
+			// A wrong-password V1 frame is indistinguishable until this wait ends.
+			if (RecieveExactSize(pBuf + v1enc, v2enc - v1enc) &&
 				DecryptWithConfiguredPasswords(pBuf, v2enc, lOutSize))
 			{
 				accepted = AcceptSendInfo(m_pDataReturnedFromDecrypt, lOutSize, pInfo);

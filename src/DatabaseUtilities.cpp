@@ -98,6 +98,14 @@ BOOL CheckDBExists(CString csDBPath)
 	{
 		if (ValidDB(csDBPath) == FALSE)
 		{
+			// An upgrade or its safety backup can fail on a valid database.
+			// Never rename or replace that database as if its format were corrupt.
+			if (ValidDB(csDBPath, FALSE))
+			{
+				Log(_T("Database upgrade failed; the original database is retained"));
+				return FALSE;
+			}
+
 			//Db existed but was bad
 			CString csMarkAsBad;
 
@@ -182,60 +190,186 @@ void ReOrderStickyClips(int parentID, CppSQLite3DB& db)
 {
 	try
 	{
+		CppSQLite3DB::ScopedLock dbLock(db);
 		Log(StrF(_T("Start of ReOrderStickyClips, ParentId %d"), parentID));
 
-		//groups where created with 0 in these fields, fix them up if they are 0
-		if (parentID == -1)
+		db.execDML(_T("SAVEPOINT ReOrderStickyClips"));
+		try
 		{
-			db.execDMLEx(_T("Update Main Set stickyClipOrder = -(2147483647) where bIsGroup = 1 AND stickyClipOrder = 0"));
-			db.execDMLEx(_T("Update Main Set stickyClipGroupOrder = -(2147483647) where bIsGroup = 1 AND stickyClipGroupOrder = 0"));
-		}
-
-		CppSQLite3Query qGroup = db.execQueryEx(_T("SELECT lID, mText FROM Main WHERE bIsGroup = 1 AND lParentID = %d"), parentID);
-
-		if (qGroup.eof() == false)
-		{
-			while (!qGroup.eof())
+			if (parentID < 0)
 			{
-				//Get all sticky clips at the top level or group
-				CString sql = StrF(_T("SELECT lID FROM Main WHERE stickyClipOrder <> -(2147483647) AND lParentID = %d ORDER BY stickyClipOrder DESC"), parentID);
-				if (parentID > -1)
-				{
-					sql = StrF(_T("SELECT lID FROM Main WHERE stickyClipGroupOrder <> -(2147483647) AND lParentID = %d ORDER BY stickyClipGroupOrder DESC"), parentID);
-				}
-
-				CppSQLite3Query qSticky = db.execQueryEx(sql);
-
-				int order = 1;
-
-				if (qSticky.eof() == false)
-				{
-					while (!qSticky.eof())
-					{
-						//set the new order
-						if (parentID > -1)
-						{
-							db.execDMLEx(_T("Update Main Set stickyClipGroupOrder = %d where lID = %d"), order, qSticky.getIntField(_T("lID")));
-						}
-						else
-						{
-							db.execDMLEx(_T("Update Main Set stickyClipOrder = %d where lID = %d"), order, qSticky.getIntField(_T("lID")));
-						}
-
-						qSticky.nextRow();
-						order--;
-					}
-				}
-
-				ReOrderStickyClips(qGroup.getIntField(_T("lID")), db);
-
-				qGroup.nextRow();
+				// Global sticky order is shared by root clips and clips in groups.
+				// Materialize the old order before updating any of its keys.
+				const LPCTSTR globalSql =
+					_T("WITH ranked AS MATERIALIZED (")
+					_T("SELECT lID, COUNT(*) OVER () - ROW_NUMBER() OVER (")
+					_T("ORDER BY stickyClipOrder DESC, bIsGroup ASC, clipOrder DESC, lID DESC) + 1 AS newOrder ")
+					_T("FROM Main WHERE stickyClipOrder <> -(2147483647)) ")
+					_T("UPDATE Main SET stickyClipOrder = (SELECT newOrder FROM ranked WHERE ranked.lID = Main.lID) ")
+					_T("WHERE lID IN (SELECT lID FROM ranked)");
+				db.execDML(globalSql);
 			}
+
+			// Each parent has an independent group order. Include leaf groups,
+			// and preserve zero: it is a valid sticky key, not a migration flag.
+			const LPCTSTR groupSql =
+				_T("WITH RECURSIVE groups(lID) AS (")
+				_T("SELECT lID FROM Main WHERE lID = %d ")
+				_T("UNION SELECT Main.lID FROM Main JOIN groups ON Main.lParentID = groups.lID WHERE Main.bIsGroup = 1), ")
+				_T("ranked AS MATERIALIZED (")
+				_T("SELECT lID, COUNT(*) OVER (PARTITION BY lParentID) - ROW_NUMBER() OVER (")
+				_T("PARTITION BY lParentID ORDER BY stickyClipGroupOrder DESC, bIsGroup ASC, clipGroupOrder DESC, lID DESC) + 1 AS newOrder ")
+				_T("FROM Main WHERE stickyClipGroupOrder <> -(2147483647) AND lParentID >= 0 ")
+				_T("AND (%d < 0 OR lParentID IN (SELECT lID FROM groups))) ")
+				_T("UPDATE Main SET stickyClipGroupOrder = (SELECT newOrder FROM ranked WHERE ranked.lID = Main.lID) ")
+				_T("WHERE lID IN (SELECT lID FROM ranked)");
+			db.execDMLEx(groupSql, parentID, parentID);
+			db.execDML(_T("RELEASE SAVEPOINT ReOrderStickyClips"));
+		}
+		catch (...)
+		{
+			try
+			{
+				db.execDML(_T("ROLLBACK TO SAVEPOINT ReOrderStickyClips"));
+				db.execDML(_T("RELEASE SAVEPOINT ReOrderStickyClips"));
+			}
+			CATCH_SQLITE_EXCEPTION
+			throw;
 		}
 
 		Log(StrF(_T("End of ReOrderStickyClips, ParentId %d"), parentID));
 	}
 	CATCH_SQLITE_EXCEPTION
+}
+
+static void EnsureListSortIndexes(CppSQLite3DB& db)
+{
+	CppSQLite3DB::ScopedLock dbLock(db);
+	db.execDML(_T("SAVEPOINT ListSortIndexes"));
+	try
+	{
+		// Include the unique tie-break key so equal order values do not
+		// require a temporary sort or retain SQLite's implicit rowid ASC.
+		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_TopLevelParentID_V2 ON Main(lParentId ASC, stickyClipOrder DESC, bIsGroup ASC, clipOrder DESC, lID DESC);"));
+		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_TopLevel_V2 ON Main(stickyClipOrder DESC, bIsGroup ASC, clipOrder DESC, lID DESC);"));
+		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_InGroup2_V2 ON Main(lParentId ASC, stickyClipGroupOrder DESC, bIsGroup ASC, clipGroupOrder DESC, lID DESC);"));
+		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_NoGroup_V2 ON Main(bIsGroup ASC, stickyClipOrder DESC, clipOrder DESC, lID DESC);"));
+		db.execDML(_T("DROP INDEX IF EXISTS Main_TopLevelParentID"));
+		db.execDML(_T("DROP INDEX IF EXISTS Main_TopLevel"));
+		db.execDML(_T("DROP INDEX IF EXISTS Main_InGroup2"));
+		db.execDML(_T("RELEASE SAVEPOINT ListSortIndexes"));
+	}
+	catch (...)
+	{
+		try
+		{
+			db.execDML(_T("ROLLBACK TO SAVEPOINT ListSortIndexes"));
+			db.execDML(_T("RELEASE SAVEPOINT ListSortIndexes"));
+		}
+		CATCH_SQLITE_EXCEPTION
+		throw;
+	}
+}
+
+
+// This marker is independent of optional indexes: deleting an index must never
+// rerun a destructive historical conversion or reinterpret a valid zero key.
+static int ListSortVersion(CppSQLite3DB& db)
+{
+	if (!db.tableExists(_T("DittoSchemaVersions")))
+		return 0;
+	return db.execScalar(_T("SELECT COALESCE(MAX(version), 0) FROM DittoSchemaVersions WHERE component = 'list-sort'"));
+}
+
+static void BackupBeforeListSortMigration(CppSQLite3DB& db, const CString& dbPath)
+{
+	CString backupPath = dbPath + _T(".sort-v1-backup.db");
+	int suffix = 0;
+	while (FileExists(backupPath))
+		backupPath.Format(_T("%s.sort-v1-backup-%d.db"), dbPath, ++suffix);
+
+	// VACUUM INTO reads a consistent SQLite snapshot, including committed WAL
+	// pages. A raw file copy (the older compressed backup) does not guarantee it.
+	CppSQLite3Statement backup = db.compileStatement(_T("VACUUM main INTO ?"));
+	backup.bind(1, backupPath);
+	backup.execDML();
+	backup.finalize();
+	CppSQLite3DB restored;
+	restored.open(backupPath);
+	CppSQLite3Query check = restored.execQuery(_T("PRAGMA quick_check"));
+	if (check.eof() || CString(check.getStringField(0)) != _T("ok"))
+		throw CppSQLite3Exception(CPPSQLITE_ERROR, _T("List sort backup verification failed"), false);
+	Log(StrF(_T("Verified pre-sort-migration database backup: %s"), backupPath));
+}
+
+static void MigrateListSortKeys(CppSQLite3DB& db)
+{
+	CppSQLite3DB::ScopedLock dbLock(db);
+	db.execDML(_T("SAVEPOINT ListSortKeys"));
+	try
+	{
+		db.execDML(_T("CREATE TABLE IF NOT EXISTS DittoSchemaVersions(component TEXT PRIMARY KEY, version INTEGER NOT NULL)"));
+		if (ListSortVersion(db) < 1)
+		{
+			if (db.execScalar(_T("SELECT COUNT(*) FROM Main WHERE typeof(clipOrder) NOT IN ('null','integer','real') OR typeof(clipGroupOrder) NOT IN ('null','integer','real') OR typeof(stickyClipOrder) NOT IN ('null','integer','real') OR typeof(stickyClipGroupOrder) NOT IN ('null','integer','real')")) != 0)
+				throw CppSQLite3Exception(CPPSQLITE_ERROR, _T("Invalid non-numeric list sort keys; migration cancelled"), false);
+			Log(StrF(_T("List sort migration v1: invalid normal keys global=%d group=%d; NULL sticky global=%d group=%d; out-of-range sticky global=%d group=%d"),
+				db.execScalar(_T("SELECT COUNT(*) FROM Main WHERE clipOrder IS NULL OR ABS(clipOrder) > 1.7976931348623157e308")),
+				db.execScalar(_T("SELECT COUNT(*) FROM Main WHERE clipGroupOrder IS NULL OR ABS(clipGroupOrder) > 1.7976931348623157e308")),
+				db.execScalar(_T("SELECT COUNT(*) FROM Main WHERE stickyClipOrder IS NULL")),
+				db.execScalar(_T("SELECT COUNT(*) FROM Main WHERE stickyClipGroupOrder IS NULL")),
+				db.execScalar(_T("SELECT COUNT(*) FROM Main WHERE stickyClipOrder < -(2147483647) OR ABS(stickyClipOrder) > 1.7976931348623157e308")),
+				db.execScalar(_T("SELECT COUNT(*) FROM Main WHERE stickyClipGroupOrder < -(2147483647) OR ABS(stickyClipGroupOrder) > 1.7976931348623157e308"))));
+			// Rank normal keys alone: sticky and bIsGroup precede these keys in
+			// every view, so this preserves the order inside each of their ties.
+			const LPCTSTR normalSql =
+				_T("WITH bad AS MATERIALIZED (SELECT lID FROM Main WHERE clipOrder IS NULL OR ABS(clipOrder) > 1.7976931348623157e308), ")
+				_T("ranked AS MATERIALIZED (SELECT lID, COUNT(*) OVER () - ROW_NUMBER() OVER (")
+				_T("ORDER BY clipOrder DESC, lID DESC) + 1 AS newOrder FROM Main) ")
+				_T("UPDATE Main SET clipOrder = (SELECT newOrder FROM ranked WHERE ranked.lID = Main.lID) ")
+				_T("WHERE EXISTS (SELECT 1 FROM bad)");
+			db.execDML(normalSql);
+			const LPCTSTR groupNormalSql =
+				_T("WITH badParents AS MATERIALIZED (SELECT DISTINCT lParentID FROM Main WHERE clipGroupOrder IS NULL OR ABS(clipGroupOrder) > 1.7976931348623157e308), ")
+				_T("ranked AS MATERIALIZED (SELECT lID, COUNT(*) OVER (PARTITION BY lParentID) - ROW_NUMBER() OVER (")
+				_T("PARTITION BY lParentID ORDER BY clipGroupOrder DESC, lID DESC) + 1 AS newOrder FROM Main) ")
+				_T("UPDATE Main SET clipGroupOrder = (SELECT newOrder FROM ranked WHERE ranked.lID = Main.lID) ")
+				_T("WHERE EXISTS (SELECT 1 FROM badParents WHERE badParents.lParentID IS Main.lParentID)");
+			db.execDML(groupNormalSql);
+			// NULL sticky means unpinned; keys below the sentinel still mean
+			// pinned. Correcting these invalid identities may intentionally move
+			// rows relative to the old raw SQL order. The verified backup and
+			// counts above preserve evidence of this exception to normal-key order.
+			db.execDML(_T("UPDATE Main SET stickyClipOrder = -(2147483647) WHERE stickyClipOrder IS NULL"));
+			db.execDML(_T("UPDATE Main SET stickyClipGroupOrder = -(2147483647) WHERE stickyClipGroupOrder IS NULL"));
+			const LPCTSTR stickySql =
+				_T("WITH bad AS MATERIALIZED (SELECT lID FROM Main WHERE stickyClipOrder < -(2147483647) OR ABS(stickyClipOrder) > 1.7976931348623157e308), ")
+				_T("ranked AS MATERIALIZED (SELECT lID, COUNT(*) OVER () - ROW_NUMBER() OVER (")
+				_T("ORDER BY stickyClipOrder DESC, bIsGroup ASC, clipOrder DESC, lID DESC) + 1 AS newOrder ")
+				_T("FROM Main WHERE stickyClipOrder <> -(2147483647)) ")
+				_T("UPDATE Main SET stickyClipOrder = (SELECT newOrder FROM ranked WHERE ranked.lID = Main.lID) ")
+				_T("WHERE lID IN (SELECT lID FROM ranked) AND EXISTS (SELECT 1 FROM bad)");
+			db.execDML(stickySql);
+			const LPCTSTR groupStickySql =
+				_T("WITH bad AS MATERIALIZED (SELECT lID FROM Main WHERE stickyClipGroupOrder < -(2147483647) OR ABS(stickyClipGroupOrder) > 1.7976931348623157e308), ")
+				_T("ranked AS MATERIALIZED (SELECT lID, COUNT(*) OVER (PARTITION BY lParentID) - ROW_NUMBER() OVER (")
+				_T("PARTITION BY lParentID ORDER BY stickyClipGroupOrder DESC, bIsGroup ASC, clipGroupOrder DESC, lID DESC) + 1 AS newOrder ")
+				_T("FROM Main WHERE stickyClipGroupOrder <> -(2147483647)) ")
+				_T("UPDATE Main SET stickyClipGroupOrder = (SELECT newOrder FROM ranked WHERE ranked.lID = Main.lID) ")
+				_T("WHERE lID IN (SELECT lID FROM ranked) AND EXISTS (SELECT 1 FROM bad)");
+			db.execDML(groupStickySql);
+			EnsureListSortIndexes(db);
+			db.execDML(_T("INSERT OR REPLACE INTO DittoSchemaVersions(component, version) VALUES ('list-sort', 1)"));
+			Log(_T("List sort migration v1 completed"));
+		}
+		db.execDML(_T("RELEASE SAVEPOINT ListSortKeys"));
+	}
+	catch (...)
+	{
+		db.execDML(_T("ROLLBACK TO SAVEPOINT ListSortKeys"));
+		db.execDML(_T("RELEASE SAVEPOINT ListSortKeys"));
+		throw;
+	}
 }
 
 BOOL ValidDB(CString csPath, BOOL bUpgrade)
@@ -252,6 +386,12 @@ BOOL ValidDB(CString csPath, BOOL bUpgrade)
 		db.execQuery(_T("SELECT lID, lParentID, strClipBoardFormat, ooData FROM Data"));
 
 		db.execQuery(_T("SELECT lID, TypeText FROM Types"));
+
+		if (!bUpgrade)
+			return TRUE;
+
+		if (ListSortVersion(db) < 1)
+			BackupBeforeListSortMigration(db, csPath);
 
 		try
 		{
@@ -385,32 +525,10 @@ BOOL ValidDB(CString csPath, BOOL bUpgrade)
 			e.errorCode();
 		}
 
-		try
-		{
-			CppSQLite3Query q = db.execQuery(_T("PRAGMA index_info(Main_NoGroup);"));
-			int count = 0;
-			while (q.eof() == false)
-			{
-				count++;
-				q.nextRow();
-			}
-
-			if (count == 0)
-			{
-				db.execDML(_T("Update Main set stickyClipOrder = -(2147483647) where stickyClipOrder IS NULL;"));
-				db.execDML(_T("Update Main set stickyClipGroupOrder = -(2147483647) where stickyClipGroupOrder IS NULL;"));
-				db.execDML(_T("Update Main set stickyClipOrder = -(2147483647) where stickyClipOrder = 0;"));
-				db.execDML(_T("Update Main set stickyClipGroupOrder = -(2147483647) where stickyClipGroupOrder = 0;"));
-
-				db.execDML(_T("CREATE INDEX Main_NoGroup ON Main(bIsGroup ASC, stickyClipOrder DESC, clipOrder DESC);"));
-				db.execDML(_T("CREATE INDEX Main_InGroup ON Main(lParentId ASC, bIsGroup ASC, stickyClipGroupOrder DESC, clipGroupOrder DESC);"));
-				db.execDML(_T("CREATE INDEX Data_ParentId_Format ON Data(lParentID COLLATE BINARY ASC, strClipBoardFormat COLLATE NOCASE ASC);"));
-			}
-		}
-		catch (CppSQLite3Exception& e)
-		{
-			e.errorCode();
-		}
+		// A zero sticky key is valid. Index presence cannot distinguish a
+		// historical zero default from a user's intentional sticky position.
+		MigrateListSortKeys(db);
+		db.execDML(_T("CREATE INDEX IF NOT EXISTS Data_ParentId_Format ON Data(lParentID COLLATE BINARY ASC, strClipBoardFormat COLLATE NOCASE ASC);"));
 
 		try
 		{
@@ -429,9 +547,7 @@ BOOL ValidDB(CString csPath, BOOL bUpgrade)
 		db.execDML(_T("DROP INDEX IF EXISTS Main_InGroup"));
 		db.execDML(_T("DROP INDEX IF EXISTS Main_ShortCut"));
 
-		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_TopLevelParentID ON Main(lParentId ASC, stickyClipOrder DESC, bIsGroup ASC, clipOrder DESC);"));
-		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_TopLevel ON Main(stickyClipOrder DESC, bIsGroup ASC, clipOrder DESC);"));
-		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_InGroup2 ON Main(lParentId ASC, stickyClipGroupOrder DESC, bIsGroup ASC, clipGroupOrder DESC);"));
+		EnsureListSortIndexes(db);
 
 		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_ShortCut2 on Main(lShortCut DESC, globalShortCut DESC)"));
 		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_MoveToGroup on Main(MoveToGroupShortCut DESC, GlobalMoveToGroupShortCut DESC)"));
@@ -715,9 +831,8 @@ BOOL CreateDB(CString csFile)
 
 		db.execDML(_T("CREATE INDEX Data_ParentId_Format ON Data(lParentID COLLATE BINARY ASC, strClipBoardFormat COLLATE NOCASE ASC);"));
 
-		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_TopLevelParentID ON Main(lParentId ASC, stickyClipOrder DESC, bIsGroup ASC, clipOrder DESC);"));
-		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_TopLevel ON Main(stickyClipOrder DESC, bIsGroup ASC, clipOrder DESC);"));
-		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_InGroup2 ON Main(lParentId ASC, stickyClipGroupOrder DESC, bIsGroup ASC, clipGroupOrder DESC);"));
+		MigrateListSortKeys(db);
+		EnsureListSortIndexes(db);
 
 		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_ShortCut2 on Main(lShortCut DESC, globalShortCut DESC)"));
 		db.execDML(_T("CREATE INDEX IF NOT EXISTS Main_MoveToGroup on Main(MoveToGroupShortCut DESC, GlobalMoveToGroupShortCut DESC)"));

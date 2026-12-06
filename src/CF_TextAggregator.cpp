@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include ".\cf_textaggregator.h"
 #include "Misc.h"
+#include "ClipAggregatorBuffer.h"
 
 CCF_TextAggregator::CCF_TextAggregator(CStringA csSepator) :
 	m_csSeparator(csSepator)
@@ -24,51 +25,22 @@ bool CCF_TextAggregator::AddClip(LPVOID lpData, int nDataSize, int nPos, int nCo
 		{
 			if (DragQueryFileA(drop, nFile, file, sizeof(file)) > 0)
 			{
-				hDropFiles += file;
-				hDropFiles += "\r\n";
+				ClipAggregatorBuffer::AppendHDropPath(hDropFiles, file);
 			}
 		}
 
 		if (hDropFiles != _T(""))
 		{
-			m_csNewText += hDropFiles;
-
-			if (nPos != nCount - 1)
-			{
-				m_csNewText += m_csSeparator;
-			}
+			ClipAggregatorBuffer::AppendSeparatedText(m_csNewText, hDropFiles,
+				nPos, nCount, m_csSeparator);
 
 			return true;
 		}
 		return false;
 	}
 
-	LPCSTR pText = (LPCSTR)lpData;
-	if(pText == NULL)
-	{
-		return false;
-	}
-
-	//Ensure it's null terminated
-	if(pText[nDataSize-1] != '\0')
-	{
-		int len = 0;
-		for(len = 0; len < nDataSize && pText[len] != '\0'; len++ )
-		{
-		}
-		// if it is not null terminated, skip this item
-		if(len >= nDataSize)
-			return false;
-	}
-
-	m_csNewText += pText;
-	
-	if(nPos != nCount-1)
-	{
-		m_csNewText += m_csSeparator;
-	}
-
-	return true;
+	return ClipAggregatorBuffer::AppendTerminatedText(m_csNewText,
+		(LPCSTR)lpData, nDataSize, nPos, nCount, m_csSeparator);
 }
 
 HGLOBAL CCF_TextAggregator::GetHGlobal()

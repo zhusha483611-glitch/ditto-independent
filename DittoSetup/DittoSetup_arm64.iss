@@ -113,7 +113,7 @@ Root: HKCU; Subkey: SOFTWARE\Microsoft\Windows\CurrentVersion\Run; ValueType: st
 
 Root: HKCU; Subkey: Software\Ditto; ValueType: dword; ValueName: SetFocus_iexplore.exe; ValueData: 00000001
 
-Root: HKCU; Subkey: Software\Ditto; ValueType: string; ValueName: LanguageFile; ValueData: {language}
+Root: HKCU; Subkey: Software\Ditto; ValueType: string; ValueName: LanguageFile; ValueData: "{code:AdjustedLanguage|{language}}"
 
 Root: HKCU; Subkey: Software\Ditto\PasteStrings; ValueType: string; ValueName: gvim.exe; ValueData: """{{PLUS}gP"
 Root: HKCU; Subkey: Software\Ditto\CopyStrings; ValueType: string; ValueName: gvim.exe; ValueData: """{{PLUS}y"
@@ -137,6 +137,21 @@ procedure BeforeLanguageInstall();
 var
   sDir: String;
 begin
+end;
+
+function AdjustedLanguage(Param: String): String;
+begin
+  Case Param of
+    'German' : Result := 'Deutsch';
+    'Italiano' : Result := 'Italian';
+    'Polish' : Result := 'Polski';
+    'Portuguese_Brazil' : Result := 'Portuguese (Brazil)';
+    'Portuguese_Portugal' : Result := 'Portuguese';
+    'Simplified_Chinese' : Result := 'Chinese Simplified';
+    'Traditional_Chinese' : Result := 'Chinese Traditional';
+  else
+    Result := Param;
+  end;
 end;
 
 procedure CleanupOldFiles();

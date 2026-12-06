@@ -20,6 +20,7 @@
 #include "OptionsSheet.h"
 #include "DeleteClipData.h"
 #include "DatabaseUtilities.h"
+#include "ListQueryBuilder.h"
 
 #ifdef _DEBUG
     #define new DEBUG_NEW
@@ -598,10 +599,7 @@ void CMainFrame::DoFirstTenPositionsPaste(int nPos)
 		if (theApp.m_GroupID < 0 ||
 			CGetSetOptions::GetUseUISelectedGroupForLastTenCopies() == FALSE)
 		{
-			//do not change this this directly relates to the views in the Main table
-			csSort = "Main.bIsGroup ASC, "
-				"Main.stickyClipOrder DESC, "
-				"Main.clipOrder DESC";
+			csSort = ListQuery::MainSortSql().c_str();
 
 			if (CGetSetOptions::m_bShowAllClipsInMainList)
 			{
@@ -624,10 +622,7 @@ void CMainFrame::DoFirstTenPositionsPaste(int nPos)
 		{
 			pastedFromGroup = true;
 
-			//do not change this this directly relates to the views in the Main table
-			csSort = "Main.bIsGroup ASC, "
-				"Main.stickyClipGroupOrder DESC, "
-				"Main.clipGroupOrder DESC";
+			csSort = ListQuery::GroupSortSql().c_str();
 			
 			if (theApp.m_GroupID >= 0)
 			{

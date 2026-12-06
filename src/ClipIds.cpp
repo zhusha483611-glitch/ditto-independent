@@ -195,40 +195,43 @@ bool CClipIDs::AggregateData(IClipAggregator &Aggregator, UINT cfType, BOOL bRev
 // Blindly Moves IDs into the lParentID Group sequentially with the given order
 BOOL CClipIDs::MoveTo(long lParentID, double dFirst, double dIncrement)
 {
+	(void)dFirst;
+	(void)dIncrement;
+	CppSQLite3DB::ScopedLock dbLock(theApp.m_db);
 	try
 	{
-		int count = (int)GetSize();
-
-		Log(StrF(_T("MoveTo, Start, Size: %d, ParentId: %d"), count, lParentID));
-
-		for(int i = count-1; i >= 0; i--)
+		theApp.m_db.execDML(_T("SAVEPOINT Ditto_MoveToGroup"));
+		try
 		{
-			CString sql;
-
-			if(lParentID > 0)
+			for (int i = static_cast<int>(GetSize()) - 1; i >= 0; --i)
 			{
-				sql = StrF(_T("UPDATE Main SET lParentID = %d, clipGroupOrder = %f WHERE lID = %d AND lID <> %d;"), 
-							lParentID,
-							CClip::GetNewOrder(lParentID, ElementAt(i)),
-							ElementAt(i),
-							lParentID);
+				const int id = ElementAt(i);
+				if (id == lParentID)
+					continue;
+				CppSQLite3Statement update = theApp.m_db.compileStatement(lParentID > 0 ?
+					_T("UPDATE Main SET lParentID = ?, clipGroupOrder = ? WHERE lID = ?") :
+					_T("UPDATE Main SET lParentID = ? WHERE lID = ?"));
+				update.bind(1, static_cast<int>(lParentID));
+				if (lParentID > 0)
+				{
+					update.bind(2, CClip::GetNewOrder(static_cast<int>(lParentID), id));
+					update.bind(3, id);
+				}
+				else
+					update.bind(2, id);
+				update.execDML();
 			}
-			else
-			{
-				sql = StrF(_T("UPDATE Main SET lParentID = %d WHERE lID = %d AND lID <> %d;"), 
-							lParentID,
-							ElementAt(i),
-							lParentID);
-			}
-
-			int ret = theApp.m_db.execDMLEx(sql);
-
-			Log(StrF(_T("MoveTo, Sql Ret: %d, SQL: %s"), ret, sql));
+			theApp.m_db.execDML(_T("RELEASE Ditto_MoveToGroup"));
 		}
+		catch (...)
+		{
+			theApp.m_db.execDML(_T("ROLLBACK TO Ditto_MoveToGroup"));
+			theApp.m_db.execDML(_T("RELEASE Ditto_MoveToGroup"));
+			throw;
+		}
+		return TRUE;
 	}
-	CATCH_SQLITE_EXCEPTION
-		
-	return (TRUE);
+	CATCH_SQLITE_EXCEPTION_AND_RETURN(FALSE)
 }
 
 // Empties this array and fills it with the elements of the given group ID

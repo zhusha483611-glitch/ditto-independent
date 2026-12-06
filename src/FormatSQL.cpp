@@ -140,18 +140,13 @@ bool CFormatSQL::AddToSQL(CString cs, eSpecialTypes &eNOTValue, eSpecialTypes &e
 	}
 	else if (CGetSetOptions::GetSimpleTextSearch())
 	{
-		if (m_csVariable.Find(_T("%")))
-		{
-			CString local(cs);
-			local.Replace(_T("%"), _T("\\%"));
-			
-			//escape the % character, https://www.sqlitetutorial.net/sqlite-like/
-			csThisSQL.Format(_T("%s LIKE \'%%%s%%\' ESCAPE \'\\\'"), m_csVariable, local);
-		}
-		else
-		{
-			csThisSQL.Format(_T("%s LIKE \'%%%s%%\'"), m_csVariable, cs);
-		}
+		CString local(cs);
+		// Contains-text search treats both LIKE wildcards and the escape
+		// character literally. Escape backslashes before adding new ones.
+		local.Replace(_T("\\"), _T("\\\\"));
+		local.Replace(_T("%"), _T("\\%"));
+		local.Replace(_T("_"), _T("\\_"));
+		csThisSQL.Format(_T("%s LIKE \'%%%s%%\' ESCAPE \'\\\'"), m_csVariable, local);
 	}
 	else if (cs.Find(_T("%")) < 0)
 	{

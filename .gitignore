@@ -6,10 +6,8 @@
 *.lo
 *.o
 *.obj
-*.asm
 *.tlog
 *.pdb
-*.def
 *.mk
 *.tlb
 
@@ -67,16 +65,54 @@ Debug/portable
 /focusdll/Win32/Debug
 /ICU_Loader/Debug
 /Win32/Debug
-/Debug
+# Debug/Language and Debug/Themes are source assets, not build output.
 /Addins/DittoUtil/x64
-/EncryptDecrypt
+# Keep subproject source visible; ignore only their generated directories.
+/EncryptDecrypt/Debug/
+/EncryptDecrypt/Release/
+/EncryptDecrypt/Debug64/
+/EncryptDecrypt/Release64/
+/EncryptDecrypt/x64/
 /focusdll/x64
-/FocusHighlight
-/focusdll
+/FocusHighlight/Debug/
+/FocusHighlight/Release/
+/FocusHighlight/x64/
+/focusdll/Debug/
+/focusdll/Release/
 /x64
 .workbuddy/*
 /.zcode/
+/.codegraph/
 /dist/
 .omo/*
 .opencode/*
 skills-lock.json
+
+# Local agent state and machine identity
+/.omx/
+/.omx-state-locks/
+/.omx-state-locks.identity.json
+
+# CI, compiler, test, and packaging output
+/.ci/
+/build/
+/artifacts/
+/test_parity_out/
+/DittoSetup/Output/
+/DittoSetup/Ditto/
+/Release/
+**/__pycache__/
+*.py[cod]
+*.binlog
+*.vcxproj.user
+*.suo
+*.VC.db*
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key

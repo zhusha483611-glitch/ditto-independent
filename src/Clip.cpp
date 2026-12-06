@@ -18,6 +18,9 @@
 
 #include <Mmsystem.h>
 #include <memory>
+#include <cmath>
+#include <climits>
+#include <vector>
 
 #include "Path.h"
 #include <set>
@@ -744,7 +747,7 @@ bool CClip::SetDescFromType()
 		
 		for(int nFile = 0; nFile < nNumFiles; nFile++)
 		{
-			if(DragQueryFile(drop, nFile, file, sizeof(file)) > 0)
+			if(DragQueryFile(drop, nFile, file, sizeof(file) / sizeof(file[0])) > 0)
 			{
 				CPath path(file);
 				m_Desc += path.GetName();
@@ -766,13 +769,13 @@ bool CClip::SetDescFromType()
 
 bool CClip::AddToDB(bool bCheckForDuplicates)
 {
+	m_Time = CTime::GetCurrentTime().GetTime();
+	m_CRC = GenerateCRC();
+
+	CppSQLite3DB::ScopedLock dbLock(theApp.m_db);
 	bool bResult;
 	try
 	{
-		m_Time = CTime::GetCurrentTime().GetTime();
-
-		m_CRC = GenerateCRC();
-
 		if(bCheckForDuplicates &&
 			m_parentId < 0)
 		{	
@@ -784,19 +787,21 @@ bool CClip::AddToDB(bool bCheckForDuplicates)
 
 				CString sql;
 				
-				sql.Format(_T("UPDATE Main SET clipOrder = %f where lID = %d;"), 
-								m_clipOrder, nID);
-
-				int ret = theApp.m_db.execDML(sql);
+				sql = _T("UPDATE Main SET clipOrder = ? where lID = ?;");
+				CppSQLite3Statement update = theApp.m_db.compileStatement(sql);
+				update.bind(1, m_clipOrder);
+				update.bind(2, nID);
+				int ret = update.execDML();
 
 				int groupRet = -1;
 
 				if(m_parentId > -1)
 				{
-					sql.Format(_T("UPDATE Main SET clipGroupOrder = %f where lID = %d;"), 
-						m_clipGroupOrder, nID);
-
-					groupRet = theApp.m_db.execDML(sql);
+					sql = _T("UPDATE Main SET clipGroupOrder = ? where lID = ?;");
+					CppSQLite3Statement groupUpdate = theApp.m_db.compileStatement(sql);
+					groupUpdate.bind(1, m_clipGroupOrder);
+					groupUpdate.bind(2, nID);
+					groupRet = groupUpdate.execDML();
 				}
 
 
@@ -813,72 +818,177 @@ bool CClip::AddToDB(bool bCheckForDuplicates)
 
 	int removeStickySettingClipId = -1;
 
-	if (m_addToDbStickyEnum == AddToDbStickyEnum::MAKE_TOP_STICKY)
-	{
-		m_stickyClipOrder = this->GetNewTopSticky(m_parentId, -1);
-	}
-	else if (m_addToDbStickyEnum == AddToDbStickyEnum::MAKE_LAST_STICKY)
-	{
-		m_stickyClipOrder = this->GetNewLastSticky(m_parentId, -1);
-	}
-	else if (m_addToDbStickyEnum == AddToDbStickyEnum::REPLACE_TOP_STICKY)
-	{
-		m_stickyClipOrder = this->GetNewTopSticky(m_parentId, -1);
-		removeStickySettingClipId = GetExistingTopStickyClipId(m_parentId);
-	}
-	
+	const DWORD previousCRC = m_LastAddedCRC;
+	const int previousLastId = m_lastAddedID;
+	const long previousId = m_id;
 	bResult = false;
-	if(AddToMainTable())
-	{		
-		bResult = AddToDataTable();
-	}
-
-	if(bResult)
+	try
 	{
-		if(CGetSetOptions::m_csPlaySoundOnCopy.IsEmpty() == FALSE)
-			PlaySound(CGetSetOptions::m_csPlaySoundOnCopy, NULL, SND_FILENAME|SND_ASYNC);
-
-		if (removeStickySettingClipId > 0)
+		theApp.m_db.execDML(_T("SAVEPOINT Ditto_AddClip"));
+		try
 		{
-			RemoveStickySetting(removeStickySettingClipId, m_parentId);
+			if (m_addToDbStickyEnum == AddToDbStickyEnum::MAKE_TOP_STICKY)
+			{
+				MakeStickyTop(m_parentId);
+			}
+			else if (m_addToDbStickyEnum == AddToDbStickyEnum::MAKE_LAST_STICKY)
+			{
+				MakeStickyLast(m_parentId);
+			}
+			else if (m_addToDbStickyEnum == AddToDbStickyEnum::REPLACE_TOP_STICKY)
+			{
+				MakeStickyTop(m_parentId);
+				removeStickySettingClipId = GetExistingTopStickyClipId(m_parentId);
+			}
+
+			bResult = AddToMainTable() && AddToDataTable();
+			if (bResult && removeStickySettingClipId > 0)
+				bResult = RemoveStickySetting(removeStickySettingClipId, m_parentId);
+			if (!bResult)
+				theApp.m_db.execDML(_T("ROLLBACK TO Ditto_AddClip"));
+			theApp.m_db.execDML(_T("RELEASE Ditto_AddClip"));
+		}
+		catch (...)
+		{
+			theApp.m_db.execDML(_T("ROLLBACK TO Ditto_AddClip"));
+			theApp.m_db.execDML(_T("RELEASE Ditto_AddClip"));
+			throw;
 		}
 	}
-	
+	catch (CppSQLite3Exception& e)
+	{
+		Log(StrF(_T("Add clip transaction failed - %s"), e.errorMessage()));
+		bResult = false;
+	}
+	if (!bResult)
+	{
+		m_LastAddedCRC = previousCRC;
+		m_lastAddedID = previousLastId;
+		m_id = previousId;
+	}
+	else if (!CGetSetOptions::m_csPlaySoundOnCopy.IsEmpty())
+	{
+		PlaySound(CGetSetOptions::m_csPlaySoundOnCopy, NULL, SND_FILENAME|SND_ASYNC);
+	}
+
 	// should be emptied by AddToDataTable
 
 	return bResult;
 }
 
-// if a duplicate exists, set recset to the duplicate and return true
+// Compare the same normalized bytes used by GenerateCRC, but do not treat
+// a 32-bit checksum collision (or different format boundaries) as identity.
+static bool GetComparableFormatData(const CClipFormat& format, std::vector<BYTE>& bytes)
+{
+	const BYTE* data = static_cast<const BYTE*>(GlobalLock(format.m_hgData));
+	if (data == NULL)
+		return false;
+
+	size_t length = GlobalSize(format.m_hgData);
+	if (CGetSetOptions::GetAdjustClipsForCRC() && format.m_cfType == theApp.m_RTFFormat)
+	{
+		const void* end = memchr(data, 0, length);
+		size_t textLength = end ? static_cast<const BYTE*>(end) - data : length;
+		if (textLength > INT_MAX)
+		{
+			GlobalUnlock(format.m_hgData);
+			return false;
+		}
+		CStringA text(reinterpret_cast<const char*>(data), static_cast<int>(textLength));
+		RemoveRTFSection(text, "{\\*\\datastore");
+		DeleteParamFromRTF(text, "\\rsid", true);
+		DeleteParamFromRTF(text, "\\insrsid", true);
+		DeleteParamFromRTF(text, "\\mdispDef1", false);
+		const BYTE* normalized = reinterpret_cast<const BYTE*>(static_cast<LPCSTR>(text));
+		bytes.assign(normalized, normalized + text.GetLength());
+	}
+	else
+	{
+		if (CGetSetOptions::GetAdjustClipsForCRC())
+		{
+			if (format.m_cfType == CF_TEXT)
+			{
+				const void* end = memchr(data, 0, length);
+				if (end)
+					length = static_cast<const BYTE*>(end) - data + 1;
+			}
+			else if (format.m_cfType == CF_UNICODETEXT)
+			{
+				for (size_t i = 0; i + 1 < length; i += 2)
+				{
+					if (data[i] == 0 && data[i + 1] == 0)
+					{
+						length = i + 2;
+						break;
+					}
+				}
+			}
+		}
+		bytes.assign(data, data + length);
+	}
+	GlobalUnlock(format.m_hgData);
+	return true;
+}
+
+bool CClip::HasSameFormats(int clipId)
+{
+	CClip candidate;
+	if (!candidate.LoadFormats(clipId) || candidate.m_Formats.GetSize() != m_Formats.GetSize())
+		return false;
+
+	std::vector<bool> matched(candidate.m_Formats.GetSize(), false);
+	for (INT_PTR i = 0; i < m_Formats.GetSize(); i++)
+	{
+		std::vector<BYTE> bytes;
+		if (!GetComparableFormatData(m_Formats[i], bytes))
+			return false;
+
+		bool found = false;
+		for (INT_PTR j = 0; j < candidate.m_Formats.GetSize(); j++)
+		{
+			if (!matched[j] && candidate.m_Formats[j].m_cfType == m_Formats[i].m_cfType)
+			{
+				std::vector<BYTE> existing;
+				if (GetComparableFormatData(candidate.m_Formats[j], existing) && bytes == existing)
+				{
+					matched[j] = true;
+					found = true;
+					break;
+				}
+			}
+		}
+		if (!found)
+			return false;
+	}
+	return true;
+}
+
 int CClip::FindDuplicate()
 {
 	try
 	{
-		//If they are allowing duplicates still check 
-		//the last copied item
-		if(CGetSetOptions::m_bAllowDuplicates)
+		if (CGetSetOptions::m_bAllowDuplicates)
 		{
-			if (CGetSetOptions::m_allowBackToBackDuplicates == FALSE)
-			{
-				if (m_CRC == m_LastAddedCRC)
-					return m_lastAddedID;
-			}
+			if (!CGetSetOptions::m_allowBackToBackDuplicates &&
+				m_CRC == m_LastAddedCRC && HasSameFormats(m_lastAddedID))
+				return m_lastAddedID;
 		}
 		else
 		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID FROM Main WHERE CRC = %d"), m_CRC);
-				
-			if(q.eof() == false)
+			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID FROM Main WHERE CRC = %d ORDER BY lID DESC"), m_CRC);
+			while (!q.eof())
 			{
-				return q.getIntField(_T("lID"));
+				int id = q.getIntField(_T("lID"));
+				if (HasSameFormats(id))
+					return id;
+				q.nextRow();
 			}
 		}
 	}
 	CATCH_SQLITE_EXCEPTION
-		
+
 	return -1;
 }
-
 
 
 DWORD CClip::GenerateCRC()
@@ -889,6 +999,16 @@ DWORD CClip::GenerateCRC()
 	CCrc32Dynamic *pCrc32 = new CCrc32Dynamic;
 	if(pCrc32)
 	{
+		auto addBytes = [&](const unsigned char* data, size_t length)
+		{
+			while (length > 0)
+			{
+				DWORD count = length > static_cast<DWORD>(-1) ? static_cast<DWORD>(-1) : static_cast<DWORD>(length);
+				pCrc32->GenerateCrc32(const_cast<LPBYTE>(data), count, dwCRC);
+				data += count;
+				length -= count;
+			}
+		};
 		//Generate a CRC value for all copied data
 
 		INT_PTR size = m_Formats.GetSize();
@@ -904,7 +1024,18 @@ DWORD CClip::GenerateCRC()
 					//Try and remove known things that change in rtf (word and outlook)
 					if (pCF->m_cfType == theApp.m_RTFFormat)
 					{
-						CStringA CStringData((char*)Data);
+						size_t length = GlobalSize(pCF->m_hgData);
+						const void* end = memchr(Data, 0, length);
+						size_t textLength = end ? static_cast<const unsigned char*>(end) - Data : length;
+						// CString uses int lengths; oversized RTF is hashed without normalization.
+						if (textLength > INT_MAX)
+						{
+							addBytes(Data, length);
+							GlobalUnlock(pCF->m_hgData);
+							continue;
+						}
+						CStringA CStringData(reinterpret_cast<const char*>(Data),
+							static_cast<int>(textLength));
 
 						//In word and outlook I was finding that data in the \\datastore section was always changing, remove this for the crc check
 						RemoveRTFSection(CStringData, "{\\*\\datastore");
@@ -914,27 +1045,36 @@ DWORD CClip::GenerateCRC()
 						DeleteParamFromRTF(CStringData, "\\insrsid", true);
 						DeleteParamFromRTF(CStringData, "\\mdispDef1", false);
 
-						pCrc32->GenerateCrc32((const LPBYTE)CStringData.GetBuffer(), (DWORD)CStringData.GetLength(), dwCRC);
+						addBytes(reinterpret_cast<const unsigned char*>(CStringData.GetBuffer()), CStringData.GetLength());
 					}
 					else
 					{
 						//i've seen examble where the text size was 10 but the data size was 20, leading to random crc values
 						//try and only check the crc for the actual text
-						int dataLength = (int)GlobalSize(pCF->m_hgData);
+						size_t dataLength = GlobalSize(pCF->m_hgData);
 						if (pCF->m_cfType == CF_TEXT)
 						{
-							dataLength = min(dataLength, ((int)strlen((char*)Data) + 1));
+							const void* end = memchr(Data, 0, dataLength);
+							if (end)
+								dataLength = static_cast<const unsigned char*>(end) - Data + 1;
 						}
 						else if (pCF->m_cfType == CF_UNICODETEXT)
 						{
-							dataLength = min(dataLength, (((int)wcslen((wchar_t*)Data) + 1) * 2));
+							for (size_t offset = 0; offset + 1 < dataLength; offset += 2)
+							{
+								if (Data[offset] == 0 && Data[offset + 1] == 0)
+								{
+									dataLength = offset + 2;
+									break;
+								}
+							}
 						}
-						pCrc32->GenerateCrc32((const LPBYTE)Data, (DWORD)dataLength, dwCRC);
+						addBytes(Data, dataLength);
 					}
 				}
 				else
 				{
-					pCrc32->GenerateCrc32((const LPBYTE)Data, (DWORD)GlobalSize(pCF->m_hgData), dwCRC);
+					addBytes(Data, GlobalSize(pCF->m_hgData));
 				}
 			}
 			GlobalUnlock(pCF->m_hgData);
@@ -948,17 +1088,23 @@ DWORD CClip::GenerateCRC()
 	return dwCRC;
 }
 
+// These values are embedded in quoted SQL literals by the legacy formatter.
+static void EscapeSqlLiteral(CString& value)
+{
+	value.Replace(_T("'"), _T("''"));
+}
+
 // assigns m_ID
 bool CClip::AddToMainTable()
 {
 	try
 	{
-		m_Desc.Replace(_T("'"), _T("''"));
-		m_csQuickPaste.Replace(_T("'"), _T("''"));
+		EscapeSqlLiteral(m_Desc);
+		EscapeSqlLiteral(m_csQuickPaste);
 
 		CString cs;
 		cs.Format(_T("INSERT into Main (lDate, mText, lShortCut, lDontAutoDelete, CRC, bIsGroup, lParentID, QuickPasteText, clipOrder, clipGroupOrder, globalShortCut, lastPasteDate, stickyClipOrder, stickyClipGroupOrder, MoveToGroupShortCut, GlobalMoveToGroupShortCut) ")
-						_T("values(%lld, '%s', %d, %d, %d, %d, %d, '%s', %f, %f, %d, %lld, %f, %f, %d, %d);"),
+						_T("values(%lld, '%s', %d, %d, %d, %d, %d, '%s', ?, ?, %d, %lld, ?, ?, %d, %d);"),
 							m_Time.GetTime(),
 							m_Desc,
 							m_shortCut,
@@ -967,16 +1113,17 @@ bool CClip::AddToMainTable()
 							m_bIsGroup,
 							m_parentId,
 							m_csQuickPaste,
-							m_clipOrder,
-							m_clipGroupOrder,
 							m_globalShortCut,
 							CTime::GetCurrentTime().GetTime(),
-							m_stickyClipOrder,
-							m_stickyClipGroupOrder,
 							m_moveToGroupShortCut,
 							m_globalMoveToGroupShortCut);
 
-		theApp.m_db.execDML(cs);
+		CppSQLite3Statement insert = theApp.m_db.compileStatement(cs);
+		insert.bind(1, m_clipOrder);
+		insert.bind(2, m_clipGroupOrder);
+		insert.bind(3, m_stickyClipOrder);
+		insert.bind(4, m_stickyClipGroupOrder);
+		insert.execDML();
 
 		m_id = (long)theApp.m_db.lastRowId();
 
@@ -995,19 +1142,20 @@ bool CClip::ModifyMainTable()
 	bool bRet = false;
 	try
 	{
-		m_Desc.Replace(_T("'"), _T("''"));
-		m_csQuickPaste.Replace(_T("'"), _T("''"));
+		EscapeSqlLiteral(m_Desc);
+		EscapeSqlLiteral(m_csQuickPaste);
 
-		theApp.m_db.execDMLEx(_T("UPDATE Main SET lShortCut = %d, ")
+		CString sql;
+		sql.Format(_T("UPDATE Main SET lShortCut = %d, ")
 			_T("mText = '%s', ")
 			_T("lParentID = %d, ")
 			_T("lDontAutoDelete = %d, ")
 			_T("QuickPasteText = '%s', ")
-			_T("clipOrder = %f, ")
-			_T("clipGroupOrder = %f, ")
+			_T("clipOrder = ?, ")
+			_T("clipGroupOrder = ?, ")
 			_T("globalShortCut = %d, ")
-			_T("stickyClipOrder = %f, ")
-			_T("stickyClipGroupOrder = %f, ")
+			_T("stickyClipOrder = ?, ")
+			_T("stickyClipGroupOrder = ?, ")
 			_T("MoveToGroupShortCut = %d, ")
 			_T("GlobalMoveToGroupShortCut = %d ")
 			_T("WHERE lID = %d;"), 
@@ -1016,14 +1164,17 @@ bool CClip::ModifyMainTable()
 			m_parentId, 
 			m_dontAutoDelete, 
 			m_csQuickPaste,
-			m_clipOrder,
-			m_clipGroupOrder,
 			m_globalShortCut,
-			m_stickyClipOrder,
-			m_stickyClipGroupOrder,
 			m_moveToGroupShortCut,
 			m_globalMoveToGroupShortCut,
 			m_id);
+
+		CppSQLite3Statement update = theApp.m_db.compileStatement(sql);
+		update.bind(1, m_clipOrder);
+		update.bind(2, m_clipGroupOrder);
+		update.bind(3, m_stickyClipOrder);
+		update.bind(4, m_stickyClipGroupOrder);
+		update.execDML();
 
 		bRet = true;
 	}
@@ -1091,204 +1242,218 @@ bool CClip::AddToDataTable()
 	return true;
 }
 
-void CClip::MoveUp(int parentId)
+// Rebase only the affected order domain, preserving its complete visible order.
+// The caller owns a savepoint so partial writes cannot escape on failure.
+static void NormalizeOrderDomain(int parentId, bool sticky)
 {
-	try
-	{
-		//In a group, not a sticky
-		if(parentId > -1 && m_stickyClipGroupOrder == INVALID_STICKY)
-		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, clipGroupOrder FROM Main Where lParentID = %d AND stickyClipGroupOrder == -(2147483647) AND clipGroupOrder > %f ORDER BY clipGroupOrder ASC LIMIT 1"), parentId, m_clipGroupOrder);
-			if (q.eof() == false)
-			{
-				int idAbove = q.getIntField(_T("lID"));
-				double orderAbove = q.getFloatField(_T("clipGroupOrder"));
-
-				CppSQLite3Query q2 = theApp.m_db.execQueryEx(_T("SELECT lID, clipGroupOrder FROM Main Where lParentID = %d AND clipGroupOrder > %f AND stickyClipGroupOrder == -(2147483647) ORDER BY clipGroupOrder ASC LIMIT 1"), parentId, orderAbove);
-				if (q2.eof() == false)
-				{ 
-					int idTwoAbove = q2.getIntField(_T("lID"));
-					double orderTwoAbove = q2.getFloatField(_T("clipGroupOrder"));
-
-					m_clipGroupOrder = orderAbove + (orderTwoAbove - orderAbove) / 2.0;
-				}
-				else
-				{
-					m_clipGroupOrder = orderAbove + 1;
-				}
-			}
-		}
-		// main group, not a sticky
-		else if(parentId <= -1 && m_stickyClipOrder == INVALID_STICKY)
-		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, clipOrder FROM Main Where clipOrder > %f AND stickyClipOrder == -(2147483647) ORDER BY clipOrder ASC LIMIT 1"), m_clipOrder);
-			if (q.eof() == false)
-			{
-				int idAbove = q.getIntField(_T("lID"));
-				double orderAbove = q.getFloatField(_T("clipOrder"));
-
-				CppSQLite3Query q2 = theApp.m_db.execQueryEx(_T("SELECT lID, clipOrder FROM Main Where clipOrder > %f AND stickyClipOrder == -(2147483647) ORDER BY clipOrder ASC LIMIT 1"), orderAbove);
-				if (q2.eof() == false)
-				{ 
-					int idTwoAbove = q2.getIntField(_T("lID"));
-					double orderTwoAbove = q2.getFloatField(_T("clipOrder"));
-
-					m_clipOrder = orderAbove + (orderTwoAbove - orderAbove) / 2.0;
-				}
-				else
-				{
-					m_clipOrder = orderAbove + 1;
-				}
-			}
-		}
-		//In a group, a sticky clip
-		else if(parentId > -1 && m_stickyClipGroupOrder != INVALID_STICKY)
-		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, stickyClipGroupOrder FROM Main Where lParentID = %d AND stickyClipGroupOrder <> -(2147483647) AND stickyClipGroupOrder > %f ORDER BY stickyClipGroupOrder ASC LIMIT 1"), parentId, m_stickyClipGroupOrder);
-			if (q.eof() == false)
-			{
-				int idAbove = q.getIntField(_T("lID"));
-				double orderAbove = q.getFloatField(_T("stickyClipGroupOrder"));
-
-				CppSQLite3Query q2 = theApp.m_db.execQueryEx(_T("SELECT lID, stickyClipGroupOrder FROM Main Where lParentID = %d AND stickyClipGroupOrder <> -(2147483647) AND stickyClipGroupOrder > %f ORDER BY stickyClipGroupOrder ASC LIMIT 1"), parentId, orderAbove);
-				if (q2.eof() == false)
-				{
-					int idTwoAbove = q2.getIntField(_T("lID"));
-					double orderTwoAbove = q2.getFloatField(_T("stickyClipGroupOrder"));
-
-					m_stickyClipGroupOrder = orderAbove + (orderTwoAbove - orderAbove) / 2.0;
-				}
-				else
-				{
-					m_stickyClipGroupOrder = orderAbove + 1;
-				}
-			}
-		}
-		//not in a group, a sticky clip
-		else if(parentId <= -1 && m_stickyClipOrder != INVALID_STICKY)
-		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, stickyClipOrder FROM Main Where stickyClipOrder <> -(2147483647) AND stickyClipOrder > %f ORDER BY stickyClipOrder ASC LIMIT 1"), m_stickyClipOrder);
-			if (q.eof() == false)
-			{
-				int idAbove = q.getIntField(_T("lID"));
-				double orderAbove = q.getFloatField(_T("stickyClipOrder"));
-
-				CppSQLite3Query q2 = theApp.m_db.execQueryEx(_T("SELECT lID, stickyClipOrder FROM Main Where stickyClipOrder <> -(2147483647) AND stickyClipOrder > %f ORDER BY stickyClipOrder ASC LIMIT 1"), orderAbove);
-				if (q2.eof() == false)
-				{
-					int idTwoAbove = q2.getIntField(_T("lID"));
-					double orderTwoAbove = q2.getFloatField(_T("stickyClipOrder"));
-
-					m_stickyClipOrder = orderAbove + (orderTwoAbove - orderAbove) / 2.0;
-				}
-				else
-				{
-					m_stickyClipOrder = orderAbove + 1;
-				}
-			}
-		}
-	}
-	CATCH_SQLITE_EXCEPTION
+	const bool inGroup = parentId >= 0;
+	const CString column = sticky ?
+		(inGroup ? _T("stickyClipGroupOrder") : _T("stickyClipOrder")) :
+		(inGroup ? _T("clipGroupOrder") : _T("clipOrder"));
+	const CString normal = inGroup ? _T("clipGroupOrder") : _T("clipOrder");
+	CString domain = inGroup ? StrF(_T("lParentID = %d"), parentId) : _T("1");
+	if (sticky)
+		domain += StrF(_T(" AND %s <> %d"), column, INVALID_STICKY);
+	const CString ordering = sticky ?
+		StrF(_T("%s DESC, bIsGroup ASC, %s DESC, lID DESC"), column, normal) :
+		StrF(_T("%s DESC, lID DESC"), column);
+	CString sql;
+	sql.Format(_T("WITH ranked AS MATERIALIZED (SELECT lID, COUNT(*) OVER () - ROW_NUMBER() OVER (ORDER BY %s) + 1 AS newOrder FROM Main WHERE %s) ")
+		_T("UPDATE Main SET %s = (SELECT newOrder FROM ranked WHERE ranked.lID = Main.lID) WHERE lID IN (SELECT lID FROM ranked)"),
+		ordering, domain, column);
+	theApp.m_db.execDML(sql);
 }
 
-void CClip::MoveDown(int parentId)
+bool CClip::MoveOrder(int parentId, const CString& filter, bool moveUp, const ARRAY* selectedIds)
+{
+	CppSQLite3DB::ScopedLock dbLock(theApp.m_db);
+	bool changed = false;
+	const bool inGroup = parentId >= 0;
+	const bool sticky = (inGroup ? m_stickyClipGroupOrder : m_stickyClipOrder) != INVALID_STICKY;
+	const CString orderColumn = sticky ?
+		(inGroup ? _T("stickyClipGroupOrder") : _T("stickyClipOrder")) :
+		(inGroup ? _T("clipGroupOrder") : _T("clipOrder"));
+	const CString normalColumn = inGroup ? _T("clipGroupOrder") : _T("clipOrder");
+	double& currentOrder = sticky ? (inGroup ? m_stickyClipGroupOrder : m_stickyClipOrder) :
+		(inGroup ? m_clipGroupOrder : m_clipOrder);
+	const double previousOrder = currentOrder;
+	double& normalOrder = inGroup ? m_clipGroupOrder : m_clipOrder;
+	const double previousNormalOrder = normalOrder;
+
+	CString domain;
+	domain.Format(_T("%s %s %d"), inGroup ? _T("stickyClipGroupOrder") : _T("stickyClipOrder"),
+		sticky ? _T("<>") : _T("="), INVALID_STICKY);
+	if (inGroup)
+		domain += StrF(_T(" AND lParentID = %d"), parentId);
+	if (!sticky)
+		domain += StrF(_T(" AND bIsGroup = %d"), m_bIsGroup);
+
+	CString visible = domain;
+	if (!filter.IsEmpty())
+		visible += _T(" AND (") + filter + _T(")");
+
+	// Swapping adjacent keys does not consume fractional key precision. If
+	// tied keys cannot be swapped, normalize the complete ordering domain
+	// first, including hidden rows, and retry with the same visible filter.
+	theApp.m_db.execDML(_T("SAVEPOINT Ditto_MoveOrder"));
+	try
+	{
+		bool hasNullOrder = false;
+		{
+			CppSQLite3Query q = theApp.m_db.execQuery(StrF(
+				_T("SELECT lID FROM Main WHERE %s AND (%s IS NULL OR %s IS NULL) LIMIT 1"), domain, orderColumn, normalColumn));
+			hasNullOrder = !q.eof();
+		}
+		if (hasNullOrder)
+		{
+			NormalizeOrderDomain(parentId, false);
+			if (sticky)
+				NormalizeOrderDomain(parentId, true);
+			CppSQLite3Query q = theApp.m_db.execQuery(StrF(_T("SELECT %s, %s FROM Main WHERE lID = %d"), orderColumn, normalColumn, m_id));
+			if (!q.eof())
+			{
+				currentOrder = q.getFloatField(orderColumn);
+				normalOrder = q.getFloatField(normalColumn);
+			}
+		}
+		for (int attempt = 0; attempt < 2; attempt++)
+		{
+			CString sql;
+			const TCHAR* direction = moveUp ? _T("ASC") : _T("DESC");
+			const TCHAR* relation = moveUp ? _T(">") : _T("<");
+			if (sticky)
+			{
+				sql.Format(_T("SELECT lID, %s FROM Main WHERE %s AND (%s, -bIsGroup, %s, lID) %s (?, ?, ?, ?) ORDER BY %s %s, bIsGroup %s, %s %s, lID %s LIMIT 1"),
+					orderColumn, visible, orderColumn, normalColumn, relation,
+					orderColumn, direction, moveUp ? _T("DESC") : _T("ASC"), normalColumn, direction, direction);
+			}
+			else
+			{
+				sql.Format(_T("SELECT lID, %s FROM Main WHERE %s AND (%s, lID) %s (?, ?) ORDER BY %s %s, lID %s LIMIT 1"),
+					orderColumn, visible, orderColumn, relation, orderColumn, direction, direction);
+			}
+
+			int neighborId = -1;
+			double neighborOrder = 0;
+			{
+				CppSQLite3Statement statement = theApp.m_db.compileStatement(sql);
+				statement.bind(1, currentOrder);
+				if (sticky)
+				{
+					statement.bind(2, -static_cast<int>(m_bIsGroup));
+					statement.bind(3, normalOrder);
+					statement.bind(4, m_id);
+				}
+				else
+					statement.bind(2, m_id);
+				CppSQLite3Query q = statement.execQuery();
+				if (!q.eof())
+				{
+					neighborId = q.getIntField(_T("lID"));
+					neighborOrder = q.getFloatField(orderColumn);
+				}
+			}
+			if (neighborId < 0)
+				break;
+
+			// A blocked selection block must not exchange its own members.
+			bool selectedNeighbor = false;
+			if (selectedIds != NULL)
+			{
+				for (INT_PTR i = 0; i < selectedIds->GetCount(); i++)
+				{
+					if ((*selectedIds)[static_cast<int>(i)] == neighborId)
+					{
+						selectedNeighbor = true;
+						break;
+					}
+				}
+			}
+			if (selectedNeighbor)
+				break;
+
+			// Swapping a key shared by another row can cross a whole tie block.
+			bool uniqueKeys = false;
+			{
+				sql.Format(_T("SELECT lID FROM Main WHERE %s AND %s IN (?, ?) AND lID NOT IN (?, ?) LIMIT 1"),
+					domain, orderColumn);
+				CppSQLite3Statement statement = theApp.m_db.compileStatement(sql);
+				statement.bind(1, currentOrder);
+				statement.bind(2, neighborOrder);
+				statement.bind(3, m_id);
+				statement.bind(4, neighborId);
+				CppSQLite3Query q = statement.execQuery();
+				uniqueKeys = q.eof();
+			}
+			if (uniqueKeys && currentOrder != neighborOrder && std::isfinite(currentOrder) && std::isfinite(neighborOrder))
+			{
+				sql.Format(_T("UPDATE Main SET %s = ? WHERE lID = ?"), orderColumn);
+				CppSQLite3Statement update = theApp.m_db.compileStatement(sql);
+				update.bind(1, currentOrder);
+				update.bind(2, neighborId);
+				update.execDML();
+				update.reset();
+				update.bind(1, neighborOrder);
+				update.bind(2, m_id);
+				update.execDML();
+				currentOrder = neighborOrder;
+				changed = true;
+				break;
+			}
+
+			std::vector<int> ids;
+			{
+				sql.Format(_T("SELECT lID FROM Main WHERE %s ORDER BY %s DESC, bIsGroup ASC, %s DESC, lID DESC"),
+					domain, orderColumn, normalColumn);
+				CppSQLite3Query q = theApp.m_db.execQuery(sql);
+				while (!q.eof())
+				{
+					ids.push_back(q.getIntField(_T("lID")));
+					q.nextRow();
+				}
+			}
+			sql.Format(_T("UPDATE Main SET %s = ? WHERE lID = ?"), orderColumn);
+			CppSQLite3Statement update = theApp.m_db.compileStatement(sql);
+			for (size_t i = 0; i < ids.size(); i++)
+			{
+				double order = static_cast<double>(ids.size() - i);
+				update.bind(1, order);
+				update.bind(2, ids[i]);
+				update.execDML();
+				update.reset();
+				if (ids[i] == m_id)
+					currentOrder = order;
+			}
+		}
+		theApp.m_db.execDML(_T("RELEASE Ditto_MoveOrder"));
+		return changed;
+	}
+	catch (...)
+	{
+		currentOrder = previousOrder;
+		normalOrder = previousNormalOrder;
+		theApp.m_db.execDML(_T("ROLLBACK TO Ditto_MoveOrder"));
+		theApp.m_db.execDML(_T("RELEASE Ditto_MoveOrder"));
+		throw;
+	}
+}
+
+bool CClip::MoveUp(int parentId, const CString& filter, const ARRAY* selectedIds)
 {
 	try
 	{
-		//In a group, not a sticky
-		if(parentId > -1 && m_stickyClipGroupOrder == INVALID_STICKY)
-		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, clipGroupOrder FROM Main Where lParentID = %d AND clipGroupOrder < %f AND stickyClipGroupOrder = -(2147483647) ORDER BY clipGroupOrder DESC LIMIT 1"), parentId, m_clipGroupOrder);
-			if (q.eof() == false)
-			{
-				int idBelow = q.getIntField(_T("lID"));
-				double orderBelow = q.getFloatField(_T("clipGroupOrder"));
-
-				CppSQLite3Query q2 = theApp.m_db.execQueryEx(_T("SELECT lID, clipGroupOrder FROM Main Where lParentID = %d AND clipGroupOrder < %f AND stickyClipGroupOrder = -(2147483647) ORDER BY clipGroupOrder DESC LIMIT 1"), parentId, orderBelow);
-				if (q2.eof() == false)
-				{ 
-					int idTwoBelow = q2.getIntField(_T("lID"));
-					double orderTwoBelow = q2.getFloatField(_T("clipGroupOrder"));
-
-					m_clipGroupOrder = orderBelow + (orderTwoBelow - orderBelow) / 2.0;
-				}
-				else
-				{
-					m_clipGroupOrder = orderBelow - 1;
-				}
-			}
-		}
-		// main group, not a sticky
-		else if(parentId <= -1 && m_stickyClipOrder == INVALID_STICKY)
-		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, clipOrder FROM Main Where clipOrder < %f AND stickyClipOrder = -(2147483647) ORDER BY clipOrder DESC LIMIT 1"), m_clipOrder);
-			if (q.eof() == false)
-			{
-				int idBelow = q.getIntField(_T("lID"));
-				double orderBelow = q.getFloatField(_T("clipOrder"));
-
-				CppSQLite3Query q2 = theApp.m_db.execQueryEx(_T("SELECT lID, clipOrder FROM Main Where clipOrder < %f AND stickyClipOrder = -(2147483647) ORDER BY clipOrder DESC LIMIT 1"), orderBelow);
-				if (q2.eof() == false)
-				{ 
-					int idTwoBelow = q2.getIntField(_T("lID"));
-					double orderTwoBelow = q2.getFloatField(_T("clipOrder"));
-
-					m_clipOrder = orderBelow + (orderTwoBelow - orderBelow) / 2.0;
-				}
-				else
-				{
-					m_clipOrder = orderBelow - 1;
-				}
-			}
-		}
-		//In a group, a sticky clip
-		else if(parentId > -1 && m_stickyClipGroupOrder != INVALID_STICKY)
-		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, stickyClipGroupOrder FROM Main Where lParentID = %d AND stickyClipGroupOrder <> -(2147483647) AND stickyClipGroupOrder < %f ORDER BY stickyClipGroupOrder DESC LIMIT 1"), parentId, m_stickyClipGroupOrder);
-			if (q.eof() == false)
-			{
-				int idBelow = q.getIntField(_T("lID"));
-				double orderBelow = q.getFloatField(_T("stickyClipGroupOrder"));
-
-				CppSQLite3Query q2 = theApp.m_db.execQueryEx(_T("SELECT lID, stickyClipGroupOrder FROM Main Where lParentID = %d AND stickyClipGroupOrder <> -(2147483647) AND stickyClipGroupOrder < %f ORDER BY stickyClipGroupOrder DESC LIMIT 1"), parentId, orderBelow);
-				if (q2.eof() == false)
-				{
-					int idTwoBelow = q2.getIntField(_T("lID"));
-					double orderTwoBelow = q2.getFloatField(_T("stickyClipGroupOrder"));
-
-					m_stickyClipGroupOrder = orderBelow + (orderTwoBelow - orderBelow) / 2.0;
-				}
-				else
-				{
-					m_stickyClipGroupOrder = orderBelow - 1;
-				}
-			}
-		}
-		//not in a group, a sticky clip
-		else if(parentId <= -1 && m_stickyClipOrder != INVALID_STICKY)
-		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, stickyClipOrder FROM Main Where stickyClipOrder <> -(2147483647) AND stickyClipOrder < %f ORDER BY stickyClipOrder DESC LIMIT 1"), m_stickyClipOrder);
-			if (q.eof() == false)
-			{
-				int idBelow = q.getIntField(_T("lID"));
-				double orderBelow = q.getFloatField(_T("stickyClipOrder"));
-
-				CppSQLite3Query q2 = theApp.m_db.execQueryEx(_T("SELECT lID, stickyClipOrder FROM Main Where stickyClipOrder <> -(2147483647) AND stickyClipOrder < %f ORDER BY stickyClipOrder DESC LIMIT 1"), orderBelow);
-				if (q2.eof() == false)
-				{
-					int idTwoBelow = q2.getIntField(_T("lID"));
-					double orderTwoBelow = q2.getFloatField(_T("stickyClipOrder"));
-
-					m_stickyClipOrder = orderBelow + (orderTwoBelow - orderBelow) / 2.0;
-				}
-				else
-				{
-					m_stickyClipOrder = orderBelow - 1;
-				}
-			}
-		}
+		return MoveOrder(parentId, filter, true, selectedIds);
 	}
-	CATCH_SQLITE_EXCEPTION
+	CATCH_SQLITE_EXCEPTION_AND_RETURN(false)
+}
+
+bool CClip::MoveDown(int parentId, const CString& filter, const ARRAY* selectedIds)
+{
+	try
+	{
+		return MoveOrder(parentId, filter, false, selectedIds);
+	}
+	CATCH_SQLITE_EXCEPTION_AND_RETURN(false)
 }
 
 void CClip::MakeStickyTop(int parentId)
@@ -1340,17 +1505,12 @@ bool CClip::RemoveStickySetting(int parentId)
 
 bool CClip::RemoveStickySetting(int clipId, int parentId)
 {
-	bool reset = false;
-	if (parentId < 0)
-	{
-		theApp.m_db.execDMLEx(_T("UPDATE Main SET stickyClipOrder = %f WHERE lID = %d"), (double)INVALID_STICKY, clipId);
-	}
-	else
-	{
-		theApp.m_db.execDMLEx(_T("UPDATE Main SET stickyClipGroupOrder = %f WHERE lID = %d"), (double)INVALID_STICKY, clipId);
-	}
-
-	return reset;
+	CppSQLite3Statement update = theApp.m_db.compileStatement(parentId < 0 ?
+		_T("UPDATE Main SET stickyClipOrder = ? WHERE lID = ?") :
+		_T("UPDATE Main SET stickyClipGroupOrder = ? WHERE lID = ?"));
+	update.bind(1, static_cast<double>(INVALID_STICKY));
+	update.bind(2, clipId);
+	return update.execDML() > 0;
 }
 
 int CClip::GetExistingTopStickyClipId(int parentId)
@@ -1382,80 +1542,87 @@ int CClip::GetExistingTopStickyClipId(int parentId)
 	return existingTopClipId;
 }
 
-double CClip::GetNewTopSticky(int parentId, int clipId)
+// Rebase when there is no finite key at the requested end, or a sticky
+// allocation would cross the unpinned sentinel. Never return an unchanged end.
+static double AllocateOrderKey(int parentId, bool sticky, bool higher)
 {
-	double newOrder = 1;
-	double existingMaxOrder = 0;
-	CString existingDesc = _T("");
-
+	CppSQLite3DB::ScopedLock dbLock(theApp.m_db);
+	const bool inGroup = parentId >= 0;
+	const CString column = sticky ?
+		(inGroup ? _T("stickyClipGroupOrder") : _T("stickyClipOrder")) :
+		(inGroup ? _T("clipGroupOrder") : _T("clipOrder"));
+	CString domain = inGroup ? StrF(_T("lParentID = %d"), parentId) : _T("1");
+	if (sticky)
+		domain += StrF(_T(" AND %s <> %d"), column, INVALID_STICKY);
+	theApp.m_db.execDML(_T("SAVEPOINT Ditto_AllocateOrder"));
 	try
 	{
-		if (parentId < 0)
+		// NULL sorts last in SQLite DESC. Rebase before allocating a new
+		// bottom key, otherwise that NULL row would remain below the new key.
+		bool normalize = false;
 		{
-			CppSQLite3Query q = theApp.m_db.execQuery(_T("SELECT lID, stickyClipOrder, mText FROM Main WHERE stickyClipOrder <> -(2147483647) ORDER BY stickyClipOrder DESC LIMIT 1"));
-			if (q.eof() == false)
-			{
-				existingMaxOrder = q.getFloatField(_T("stickyClipOrder"));
-				existingDesc = q.getStringField(_T("mText"));
-				newOrder = existingMaxOrder + 1;
-			}
+			CppSQLite3Query q = theApp.m_db.execQuery(StrF(
+				_T("SELECT lID FROM Main WHERE %s AND %s IS NULL LIMIT 1"), domain, column));
+			normalize = !q.eof();
 		}
-		else
+		if (normalize)
+			NormalizeOrderDomain(parentId, sticky);
+		for (int attempt = 0; attempt < 2; ++attempt)
 		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lID, stickyClipGroupOrder, mText FROM Main WHERE lParentID = %d AND stickyClipGroupOrder <> -(2147483647) ORDER BY stickyClipGroupOrder DESC LIMIT 1"), parentId);
-			if (q.eof() == false)
+			double next = sticky ? 1.0 : 0.0;
+			bool valid = true;
 			{
-				existingMaxOrder = q.getFloatField(_T("stickyClipGroupOrder"));
-				newOrder = existingMaxOrder + 1;
+				CppSQLite3Query q = theApp.m_db.execQuery(StrF(
+					_T("SELECT %s FROM Main WHERE %s ORDER BY %s %s LIMIT 1"),
+					column, domain, column, higher ? _T("DESC") : _T("ASC")));
+				if (!q.eof())
+				{
+					const double edge = q.getFloatField(column);
+					const double step = higher ? 1.0 : -1.0;
+					next = edge + step;
+					if (next == edge)
+						next = std::nextafter(edge, higher ? HUGE_VAL : -HUGE_VAL);
+					if (sticky && next == 0.0)
+						next += step;
+					valid = std::isfinite(next) && (higher ? next > edge : next < edge);
+				}
 			}
+			// An invalid historical sticky key can be at the other endpoint.
+			if (sticky)
+			{
+				CppSQLite3Query q = theApp.m_db.execQuery(StrF(
+					_T("SELECT lID FROM Main WHERE %s AND %s <= %d LIMIT 1"), domain, column, INVALID_STICKY));
+				valid = valid && next > INVALID_STICKY && q.eof();
+			}
+			if (valid)
+			{
+				theApp.m_db.execDML(_T("RELEASE Ditto_AllocateOrder"));
+				return next;
+			}
+			NormalizeOrderDomain(parentId, sticky);
 		}
-
-		if (newOrder == 0.0)
-			newOrder += 1;
-
-		Log(StrF(_T("GetNewTopSticky, Id: %d, parentId: %d, CurrentMax: %f, CurrentDesc: %s, NewMax: %f"), clipId, parentId, existingMaxOrder, existingDesc, newOrder));
+		// With finite integral rebasing this is unreachable for a SQLite-sized
+		// domain; surface failure instead of silently returning a stale key.
+		throw CppSQLite3Exception(CPPSQLITE_ERROR, const_cast<TCHAR*>(_T("Cannot allocate clip order")), false);
 	}
-	CATCH_SQLITE_EXCEPTION
+	catch (...)
+	{
+		theApp.m_db.execDML(_T("ROLLBACK TO Ditto_AllocateOrder"));
+		theApp.m_db.execDML(_T("RELEASE Ditto_AllocateOrder"));
+		throw;
+	}
+}
 
-	return newOrder;
+double CClip::GetNewTopSticky(int parentId, int clipId)
+{
+	(void)clipId;
+	return AllocateOrderKey(parentId, true, true);
 }
 
 double CClip::GetNewLastSticky(int parentId, int clipId)
 {
-	double newOrder = 1;
-	double existingMaxOrder = 0;
-	CString existingDesc = _T("");
-
-	try
-	{
-		if (parentId < 0)
-		{
-			CppSQLite3Query q = theApp.m_db.execQuery(_T("SELECT stickyClipOrder, mText FROM Main WHERE stickyClipOrder <> -(2147483647) ORDER BY stickyClipOrder LIMIT 1"));
-			if (q.eof() == false)
-			{
-				existingMaxOrder = q.getFloatField(_T("stickyClipOrder"));
-				existingDesc = q.getStringField(_T("mText"));
-				newOrder = existingMaxOrder - 1;
-			}
-		}
-		else
-		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT stickyClipGroupOrder, mText FROM Main WHERE lParentID = %d AND stickyClipGroupOrder <> -(2147483647) ORDER BY stickyClipGroupOrder LIMIT 1"), parentId);
-			if (q.eof() == false)
-			{
-				existingMaxOrder = q.getFloatField(_T("stickyClipGroupOrder"));
-				newOrder = existingMaxOrder - 1;
-			}
-		}
-
-		if (newOrder == 0.0)
-			newOrder -= 1;
-
-		Log(StrF(_T("GetNewLastSticky, Id: %d, parentId: %d, CurrentMax: %f, CurrentDesc: %s, NewMax: %f"), clipId, parentId, existingMaxOrder, existingDesc, newOrder));
-	}
-	CATCH_SQLITE_EXCEPTION
-
-	return newOrder;
+	(void)clipId;
+	return AllocateOrderKey(parentId, true, false);
 }
 
 void CClip::MakeLatestOrder()
@@ -1486,72 +1653,48 @@ void CClip::MakeLastGroupOrder()
 
 double CClip::GetNewOrder(int parentId, int clipId)
 {
-	double newOrder = 0;
-	double existingMaxOrder = 0;
-	CString existingDesc = _T("");
-
-	try
-	{
-		if(parentId < 0)
-		{
-			CppSQLite3Query q = theApp.m_db.execQuery(_T("SELECT clipOrder, mText FROM Main ORDER BY clipOrder DESC LIMIT 1"));			
-			if(q.eof() == false)
-			{
-				existingMaxOrder = q.getFloatField(_T("clipOrder"));
-				existingDesc = q.getStringField(_T("mText"));
-				newOrder = existingMaxOrder + 1;
-			}
-		}
-		else
-		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT clipGroupOrder, mText FROM Main WHERE lParentID = %d ORDER BY clipGroupOrder DESC LIMIT 1"), parentId);			
-			if(q.eof() == false)
-			{
-				existingMaxOrder = q.getFloatField(_T("clipGroupOrder"));
-				newOrder = existingMaxOrder + 1;
-			}
-		}
-
-		Log(StrF(_T("GetNewOrder, Id: %d, parentId: %d, CurrentMax: %f, CurrentDesc: %s, NewMax: %f"), clipId, parentId, existingMaxOrder, existingDesc, newOrder));
-	}
-	CATCH_SQLITE_EXCEPTION
-
-	return newOrder;
+	(void)clipId;
+	return AllocateOrderKey(parentId, false, true);
 }
 
 double CClip::GetNewLastOrder(int parentId, int clipId)
 {
-	double newOrder = 0;
-	double existingMinOrder = 0;
-	CString existingDesc = _T("");
+	(void)clipId;
+	return AllocateOrderKey(parentId, false, false);
+}
 
+// UI endpoint actions allocate and persist under the same lock/savepoint.
+// This also rolls back a domain rebase when persisting the target fails.
+bool CClip::SetOrderEndpoint(int parentId, bool sticky, bool first)
+{
+	CppSQLite3DB::ScopedLock dbLock(theApp.m_db);
+	double& order = sticky ? (parentId < 0 ? m_stickyClipOrder : m_stickyClipGroupOrder) :
+		(parentId < 0 ? m_clipOrder : m_clipGroupOrder);
+	const double previousOrder = order;
 	try
 	{
-		if (parentId < 0)
+		theApp.m_db.execDML(_T("SAVEPOINT Ditto_SetOrderEndpoint"));
+		try
 		{
-			CppSQLite3Query q = theApp.m_db.execQuery(_T("SELECT clipOrder, mText FROM Main where clipOrder notnull ORDER BY clipOrder ASC LIMIT 1"));
-			if (q.eof() == false)
+			order = AllocateOrderKey(parentId, sticky, first);
+			const bool saved = ModifyMainTable();
+			if (!saved)
 			{
-				existingMinOrder = q.getFloatField(_T("clipOrder"));
-				existingDesc = q.getStringField(_T("mText"));
-				newOrder = existingMinOrder - 1;
+				theApp.m_db.execDML(_T("ROLLBACK TO Ditto_SetOrderEndpoint"));
+				order = previousOrder;
 			}
+			theApp.m_db.execDML(_T("RELEASE Ditto_SetOrderEndpoint"));
+			return saved;
 		}
-		else
+		catch (...)
 		{
-			CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT clipGroupOrder, mText FROM Main WHERE lParentID = %d AND clipGroupOrder notnull ORDER BY clipGroupOrder ASC LIMIT 1"), parentId);
-			if (q.eof() == false)
-			{
-				existingMinOrder = q.getFloatField(_T("clipGroupOrder"));
-				newOrder = existingMinOrder - 1;
-			}
+			order = previousOrder;
+			theApp.m_db.execDML(_T("ROLLBACK TO Ditto_SetOrderEndpoint"));
+			theApp.m_db.execDML(_T("RELEASE Ditto_SetOrderEndpoint"));
+			throw;
 		}
-
-		Log(StrF(_T("GetLastOrder, Id: %d, parentId: %d, CurrentMin: %f, CurrentDesc: %s, NewMax: %f"), clipId, parentId, existingMinOrder, existingDesc, newOrder));
 	}
-	CATCH_SQLITE_EXCEPTION
-
-		return newOrder;
+	CATCH_SQLITE_EXCEPTION_AND_RETURN(false)
 }
 
 BOOL CClip::LoadMainTable(int id)
@@ -1991,7 +2134,7 @@ bool CClip::AddFileDataToData(CString &errorMessage)
 	int maxSize = CGetSetOptions::GetMaxFileContentsSize();
 	for (int nFile = 0; nFile < nNumFiles; nFile++)
 	{
-		if (DragQueryFile(drop, nFile, filePath, sizeof(filePath)) == 0)
+		if (DragQueryFile(drop, nFile, filePath, sizeof(filePath) / sizeof(filePath[0])) == 0)
 			continue;
 
 		CFile file;

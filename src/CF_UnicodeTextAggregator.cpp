@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include ".\cf_unicodetextaggregator.h"
 #include "Misc.h"
+#include "ClipAggregatorBuffer.h"
 
 CCF_UnicodeTextAggregator::CCF_UnicodeTextAggregator(CStringW csSeparator) :
 	m_csSeparator(csSeparator)
@@ -22,55 +23,24 @@ bool CCF_UnicodeTextAggregator::AddClip(LPVOID lpData, int nDataSize, int nPos, 
 
 		for (int nFile = 0; nFile < nNumFiles; nFile++)
 		{
-			if (DragQueryFile(drop, nFile, file, sizeof(file)) > 0)
+			if (DragQueryFile(drop, nFile, file, sizeof(file) / sizeof(file[0])) > 0)
 			{
-				hDropFiles += file;
-				hDropFiles += _T("\r\n");
+				ClipAggregatorBuffer::AppendHDropPath(hDropFiles, file);
 			}
 		}
 
 		if (hDropFiles != _T(""))
 		{
-			m_csNewText += hDropFiles;
-
-			if (nPos != nCount - 1)
-			{
-				m_csNewText += m_csSeparator;
-			}
+			ClipAggregatorBuffer::AppendSeparatedText(m_csNewText, hDropFiles,
+				nPos, nCount, m_csSeparator);
 
 			return true;
 		}
 		return false;
 	}
 
-	LPCWSTR pText = (LPCWSTR)lpData;
-	if(pText == NULL)
-	{
-		return false;
-	}
-
-	int stringLen = nDataSize/sizeof(wchar_t);
-
-	//Ensure it's null terminated
-	if(pText[stringLen-1] != '\0')
-	{
-		int len = 0;
-		for(len = 0; len < stringLen && pText[len] != '\0'; len++ )
-		{
-		}
-		// if it is not null terminated, skip this item
-		if(len >= stringLen)
-			return false;
-	}
-
-	m_csNewText += pText;
-	
-	if(nPos != nCount-1)
-	{
-		m_csNewText += m_csSeparator;
-	}
-
-	return true;
+	return ClipAggregatorBuffer::AppendTerminatedText(m_csNewText,
+		(LPCWSTR)lpData, nDataSize, nPos, nCount, m_csSeparator);
 }
 
 HGLOBAL CCF_UnicodeTextAggregator::GetHGlobal()

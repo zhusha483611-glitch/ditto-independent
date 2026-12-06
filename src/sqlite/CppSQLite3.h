@@ -171,12 +171,40 @@ private:
 class CppSQLite3DB
 {
 public:
+	// Keep a multi-statement operation isolated from other users of the
+	// same serialized SQLite connection. SQLite's connection mutex is recursive.
+	class ScopedLock
+	{
+	public:
+		explicit ScopedLock(CppSQLite3DB& db)
+		{
+			db.checkDB();
+			m_mutex = sqlite3_db_mutex(db.mpDB);
+			sqlite3_mutex_enter(m_mutex);
+		}
+
+		~ScopedLock()
+		{
+			sqlite3_mutex_leave(m_mutex);
+		}
+
+		ScopedLock(const ScopedLock&) = delete;
+		ScopedLock& operator=(const ScopedLock&) = delete;
+
+	private:
+		sqlite3_mutex* m_mutex;
+	};
 
     CppSQLite3DB();
 
     virtual ~CppSQLite3DB();
 
     void open(const TCHAR* szFile);
+    void openReadOnly(const TCHAR* szFile);
+    void SetBusyHandler(int (*callback)(void*, int), void* context)
+    { sqlite3_busy_handler(mpDB, callback, context); }
+    void SetProgressHandler(int (*callback)(void*), void* context)
+    { sqlite3_progress_handler(mpDB, 1000, callback, context); }
 
     void SetRegexCaseInsensitive(bool insensitive);
 
@@ -212,6 +240,7 @@ private:
     CppSQLite3DB(const CppSQLite3DB& db);
     CppSQLite3DB& operator=(const CppSQLite3DB& db);
 
+    void ConfigureConnection();
     sqlite3_stmt* compile(const TCHAR* szSQL);
 
     void checkDB();

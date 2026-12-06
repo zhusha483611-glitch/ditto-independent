@@ -1,0 +1,103 @@
+# kind<TAB>path-or-token; source tokens are checked in C/C++ production and test files.
+# Removed candidate files.
+remove_file	src/RecieveFile.cpp
+remove_file	src/RecieveFile.h
+remove_file	src/MagneticWnd.cpp
+remove_file	src/MagneticWnd.h
+remove_file	src/MessagePumpThread.cpp
+remove_file	src/MessagePumpThread.h
+remove_file	src/SearchEditBox.cpp
+remove_file	src/SearchEditBox.h
+remove_file	src/SystemTray.cpp
+remove_file	src/SystemTray.h
+remove_file	src/DPI.cpp
+remove_file	src/httplib.h
+remove_file	src/DittoDropTarget.cpp
+remove_file	src/DittoDropTarget.h
+remove_file	src/MyDropTarget.cpp
+remove_file	src/MyDropTarget.h
+remove_file	src/sqlite/lz4.c
+remove_file	src/sqlite/lz4.h
+remove_file	src/sqlite/sqcloud.c
+remove_file	src/sqlite/sqcloud.h
+
+# Removed code/API references and stale includes/comments.
+remove_source_token	CRecieveFile
+remove_source_token	CMagneticWnd
+remove_source_token	CMessagePumpThread
+remove_source_token	CSearchEditBox
+remove_source_token	CSystemTray
+remove_source_token	CDittoDropTarget
+remove_source_token	IDittoDropTarget
+remove_source_token	CMyDropTarget
+remove_source_token	#include "SearchEditBox.h"
+remove_source_token	#include "SystemTray.h"
+remove_source_token	COleDropTarget *m_pDropTarget
+remove_source_token	CQPasteWnd::OnDragEnter
+remove_source_token	CQPasteWnd::OnDragOver
+remove_source_token	CQPasteWnd::OnDrop
+remove_source_token	CQPasteWnd::OnDragLeave
+remove_source_token	this->Register(this)
+remove_source_token	#include "httplib.h"
+remove_source_token	#include "lz4.h"
+remove_source_token	#include "sqcloud.h"
+remove_source_token	LZ4_compress_default
+remove_source_token	SQCloudConnect
+
+# Removed project/filter registrations.
+remove_project_include	src/RecieveFile.cpp
+remove_project_include	src/RecieveFile.h
+remove_project_include	src/MagneticWnd.cpp
+remove_project_include	src/MagneticWnd.h
+remove_project_include	src/MessagePumpThread.cpp
+remove_project_include	src/MessagePumpThread.h
+remove_project_include	src/SearchEditBox.cpp
+remove_project_include	src/SearchEditBox.h
+remove_project_include	src/SystemTray.cpp
+remove_project_include	src/SystemTray.h
+remove_project_include	src/DPI.cpp
+remove_project_include	src/httplib.h
+remove_project_include	src/DittoDropTarget.cpp
+remove_project_include	src/DittoDropTarget.h
+remove_project_include	src/MyDropTarget.cpp
+remove_project_include	src/MyDropTarget.h
+remove_project_include	src/sqlite/lz4.c
+remove_project_include	src/sqlite/lz4.h
+remove_project_include	src/sqlite/sqcloud.c
+remove_project_include	src/sqlite/sqcloud.h
+
+# Active boundaries kept.
+keep_file	src/FileRecieve.cpp
+keep_file	src/FileRecieve.h
+keep_file	src/Client.cpp
+keep_file	src/CF_HDropAggregator.h
+keep_file	src/NTray.cpp
+keep_file	src/NTray.h
+keep_file	src/DPI.h
+keep_file	src/SymbolEdit.h
+keep_file	src/sqlite/sqlite3mc_amalgamation.c
+keep_file	src/sqlite/sqlite3mc_amalgamation.h
+keep_file	src/sqlite/CppSQLite3.cpp
+keep_file	src/sqlite/CppSQLite3.h
+keep_file	src/MainFrm.h
+keep_file	src/QPasteWnd.h
+keep_file	src/QPasteWnd.cpp
+keep_source_token	class CFileRecieve
+keep_source_token	CFileRecieve Recieve;
+keep_source_token	CFileRecieve m_DropFiles;
+keep_source_token	CTrayNotifyIcon : public CWindowImpl<CTrayNotifyIcon>
+keep_source_token	CTrayNotifyIcon m_trayIcon;
+keep_source_token	class CDPI
+keep_source_token	class CSymbolEdit
+keep_source_token	CSymbolEdit m_search;
+keep_source_token	paste.DoDrag();
+keep_source_token	sqlite3mc_amalgamation
+keep_project_include	src/FileRecieve.cpp
+keep_project_include	src/FileRecieve.h
+keep_project_include	src/NTray.cpp
+keep_project_include	src/NTray.h
+keep_project_include	src/DPI.h
+keep_project_include	src/sqlite/CppSQLite3.cpp
+keep_project_include	src/sqlite/CppSQLite3.h
+keep_project_include	src/sqlite/sqlite3mc_amalgamation.c
+keep_project_include	src/sqlite/sqlite3mc_amalgamation.h

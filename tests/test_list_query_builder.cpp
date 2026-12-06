@@ -62,7 +62,7 @@ static void test_default_main_filter()
 	CHECK_WSTR_EQ(v.filter,
 		L"((Main.bIsGroup = 1 AND Main.lParentID = -1) OR (Main.bIsGroup = 0 AND Main.lParentID = -1))");
 	CHECK_WSTR_EQ(v.sort,
-		L"Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC");
+		L"Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC, Main.lID DESC");
 	CHECK_TRUE(v.parentFilter.empty());
 }
 
@@ -97,7 +97,7 @@ static void test_group_view()
 	CHECK_WSTR_EQ(v.filter, L"Main.lParentID = 7");
 	CHECK_WSTR_EQ(v.parentFilter, L"Main.lParentID = 7");
 	CHECK_WSTR_EQ(v.sort,
-		L"Main.stickyClipGroupOrder DESC, Main.bIsGroup ASC, Main.clipGroupOrder DESC");
+		L"Main.stickyClipGroupOrder DESC, Main.bIsGroup ASC, Main.clipGroupOrder DESC, Main.lID DESC");
 }
 
 static void test_empty_search_stored_filter()
@@ -267,7 +267,7 @@ static void test_full_text_exists_rewrite()
 	CHECK_TRUE(page.find(L"DISTINCT") == std::wstring::npos);
 	CHECK_TRUE(page.find(L"JOIN") == std::wstring::npos);
 	CHECK_TRUE(page.find(L"EXISTS (SELECT 1 FROM Data WHERE Data.lParentID = Main.lID") != std::wstring::npos);
-	CHECK_TRUE(page.find(L"order by Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC") != std::wstring::npos);
+	CHECK_TRUE(page.find(L"order by Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC, Main.lID DESC") != std::wstring::npos);
 }
 
 static void test_data_child_guard()
@@ -398,7 +398,7 @@ static void test_count_vs_page_default_view()
 		L"Main.lShortCut, Main.bIsGroup, Main.QuickPasteText, Main.clipOrder, Main.clipGroupOrder, "
 		L"Main.stickyClipOrder, Main.stickyClipGroupOrder, Main.lDate, Main.lastPasteDate FROM Main  "
 		L"where ((Main.bIsGroup = 1 AND Main.lParentID = -1) OR (Main.bIsGroup = 0 AND Main.lParentID = -1)) "
-		L"order by Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC");
+		L"order by Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC, Main.lID DESC");
 }
 
 static void test_count_vs_page_full_text_view()
@@ -416,7 +416,7 @@ static void test_count_vs_page_full_text_view()
 	const std::wstring page = BuildPageSql(distinct, join, filter, MainSortSql());
 	CHECK_TRUE(page.rfind(L"SELECT DISTINCT Main.lID", 0) == 0);
 	CHECK_TRUE(page.find(L"INNER JOIN Data on Data.lParentID = Main.lID") != std::wstring::npos);
-	CHECK_TRUE(page.find(L"order by Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC") != std::wstring::npos);
+	CHECK_TRUE(page.find(L"order by Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC, Main.lID DESC") != std::wstring::npos);
 }
 
 static void test_send_to_friend_batch_sql()
@@ -445,23 +445,18 @@ static void test_send_to_friend_batch_sql()
 
 static void test_goto_rank_sql()
 {
-	// Hand-derived: RANK over the main-list sort (MainSortSql) on the
-	// same top-level filter the COUNT shape used, minus 1 for the 0-based
-	// list position; target addressed by lID so no float key formatting.
-	// RANK (not ROW_NUMBER) so tied sort keys share one index, matching
-	// the old COUNT(*)-of-strictly-before fallback for every row.
-	const std::wstring filter =
-		L"((Main.bIsGroup = 1 AND Main.lParentID = -1) OR (Main.bIsGroup = 0 AND Main.lParentID = -1))";
-	CHECK_WSTR_EQ(BuildGoToRankSql(filter, 1),
-		L"SELECT rank FROM (SELECT Main.lID, RANK() OVER (ORDER BY "
-		L"Main.stickyClipOrder DESC, Main.bIsGroup ASC, Main.clipOrder DESC) - 1 AS rank "
-		L"FROM Main where ((Main.bIsGroup = 1 AND Main.lParentID = -1) OR (Main.bIsGroup = 0 AND Main.lParentID = -1))) "
-		L"WHERE lID = 1");
-	// Window key is exactly the list sort: rebuilding the expectation from
-	// MainSortSql() must equal the pinned literal above.
-	CHECK_WSTR_EQ(BuildGoToRankSql(L"(Main.bIsGroup = 0)", 5),
-		L"SELECT rank FROM (SELECT Main.lID, RANK() OVER (ORDER BY " +
-		MainSortSql() + L") - 1 AS rank FROM Main where (Main.bIsGroup = 0)) WHERE lID = 5");
+	// Actual SQLite identity/position behavior is checked by
+	// test_sort_query_behavior.py; keep only API boundary checks here.
+	const std::wstring filter = L"Main.bIsGroup = 0";
+	const auto main = BuildGoToRankSql(filter, 5);
+	const auto group = BuildGoToRankSql(filter, 5, true);
+	CHECK_TRUE(main.find(L"AS rank") != std::wstring::npos);
+	CHECK_TRUE(main.find(L"Target.lID = 5") != std::wstring::npos);
+	CHECK_TRUE(main.find(L"RANK()") == std::wstring::npos);
+	CHECK_TRUE(main.find(L"Main.lID > Target.lID") != std::wstring::npos);
+	CHECK_TRUE(group.find(L"stickyClipGroupOrder") != std::wstring::npos);
+	CHECK_TRUE(group.find(L"clipGroupOrder") != std::wstring::npos);
+	CHECK_TRUE(BuildGoToRankSql(L"", 5).find(L"(0)") != std::wstring::npos);
 }
 
 int main()

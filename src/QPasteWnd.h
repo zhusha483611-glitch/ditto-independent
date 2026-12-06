@@ -1,7 +1,6 @@
 #pragma once
 
 #include "QListCtrl.h"
-#include "SearchEditBox.h"
 #include "WndEx.h"
 #include "GroupStatic.h"
 #include "GroupTree.h"
@@ -24,6 +23,8 @@
 #include "ChipBar.h"
 #include "Sidebar.h"
 
+class CProcessPaste;
+
 class CMainTable
 {
 public:
@@ -33,6 +34,10 @@ public:
 		m_bIsGroup(false), 
 		m_bHasShortCut(false), 
 		m_bHasParent(false),
+		m_clipOrder(0),
+		m_clipGroupOrder(0),
+		m_stickyClipOrder(-2147483647.0),
+		m_stickyClipGroupOrder(-2147483647.0),
 		m_dateCopied(0),
 		m_datePasted(0)
 	{
@@ -69,7 +74,10 @@ public:
 		if (d1.m_bIsGroup != d2.m_bIsGroup)
 			return d1.m_bIsGroup < d2.m_bIsGroup;
 
-		return d1.m_clipOrder > d2.m_clipOrder;
+		if (d1.m_clipOrder != d2.m_clipOrder)
+			return d1.m_clipOrder > d2.m_clipOrder;
+
+		return d1.m_lID > d2.m_lID;
 	}
 
 	static bool GroupSortDesc(const CMainTable& d1, const CMainTable& d2)
@@ -84,7 +92,10 @@ public:
 		if (d1.m_bIsGroup != d2.m_bIsGroup)
 			return d1.m_bIsGroup < d2.m_bIsGroup;
 
-		return d1.m_clipGroupOrder > d2.m_clipGroupOrder;
+		if (d1.m_clipGroupOrder != d2.m_clipGroupOrder)
+			return d1.m_clipGroupOrder > d2.m_clipGroupOrder;
+
+		return d1.m_lID > d2.m_lID;
 	}
 };
 
@@ -175,7 +186,16 @@ public:
     // under m_CritSection. Privatizing needs a lock-protocol redesign,
     // so it is deferred, not done here.
     long m_lRecordCount;
-    bool m_bStopQuery;
+    bool m_bStopQuery = false;
+	ULONG_PTR m_queryGeneration = 0;
+	bool m_queryCountReady = false;
+	CString m_activeListFilter;
+	std::vector<int> m_orderedIds;
+	std::map<int, int> m_orderedIdPositions;
+	bool m_orderedIdsReady = false;
+	ARRAY m_pendingSelectionIds;
+	int m_pendingFocusId = -1;
+	bool m_preserveSelection = false;
     bool m_bHandleSearchTextChange;
     bool m_bModifersMoveActive;
 
@@ -218,6 +238,7 @@ public:
 
 	BOOL OpenID(int id, CSpecialPasteOptions pasteOptions);
 	BOOL OpenSelection(CSpecialPasteOptions pasteOptions);
+	void PasteClips(CProcessPaste& paste);
     BOOL OpenIndex(int item, bool plainTextOnly = false);
 	BOOL NewGroup(bool bGroupSelection = true, int parentId = -1);
 
@@ -249,12 +270,6 @@ public:
 	void SelectFocusID();
 
 	void RemoveStickyInternal(int id, bool &sort);
-
-	DROPEFFECT OnDragOver(COleDataObject* pDataObject, DWORD dwKeyState, CPoint point);
-	DROPEFFECT OnDragEnter(COleDataObject* pDataObject, DWORD dwKeyState, CPoint point);
-	BOOL OnDrop(COleDataObject* pDataObject, DROPEFFECT dropEffect, CPoint point);
-	void OnDragLeave();
-	COleDropTarget *m_pDropTarget;
 
 	bool DoAction(CAccel a);
 	bool DoAction(DWORD cmd);
@@ -306,6 +321,8 @@ public:
 	bool DoPasteAsImage();
 	bool DoExportToBitMapFile();
 	bool DoSaveCurrentClipboard();
+	void SortListItems();
+	bool RestorePendingSelection();
 	bool DoMoveClipDown();
 	bool DoMoveClipUp();
 	bool DoMoveClipTOP();
@@ -478,6 +495,7 @@ protected:
 	void UpdateSidebarTreeDock();
     afx_msg LRESULT OnFillRestOfList(WPARAM wParam, LPARAM lParam);
     afx_msg LRESULT OnRefeshRow(WPARAM wParam, LPARAM lParam);
+	afx_msg LRESULT OnRefreshExtraDataRow(WPARAM wParam, LPARAM lParam);
 	afx_msg LRESULT OnSetListCount(WPARAM wParam, LPARAM lParam);
     afx_msg HBRUSH CtlColor(CDC *pDC, UINT nCtlColor);
     afx_msg void OnNcLButtonDblClk(UINT nHitTest, CPoint point);

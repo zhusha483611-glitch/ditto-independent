@@ -157,6 +157,11 @@ public:
 	char				m_cExtra[15];
 };
 
+// Guard absolute sizes too: a shared prefix drift could preserve the V2
+// growth while breaking both versions of the raw Windows wire layout.
+static_assert(sizeof(CSendInfoV1) == 360, "CSendInfoV1 wire size changed");
+static_assert(sizeof(CSendInfo) == 424, "CSendInfo V2 wire size changed");
+
 // The V2 append must stay a pure tail grow (+64 on the wire after alignment) so the
 // receive path can derive V1/V2 sizes instead of hard-coding them.
 static_assert(sizeof(CSendInfo) == sizeof(CSendInfoV1) + 64, "CSendInfo layout drift: update RecieveSocket size math");

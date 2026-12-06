@@ -2,6 +2,7 @@
 #include "CP_Main.h"
 #include "ProcessPaste.h"
 #include "ClipIds.h"
+#include <memory>
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -180,78 +181,58 @@ UINT CProcessPaste::MarkAsPastedThread(LPVOID pParam)
 	BOOL bRet = FALSE;
 	int clipId = 0;
 
+	std::unique_ptr<MarkAsPastedData> pData(static_cast<MarkAsPastedData*>(pParam));
 	try
 	{
-		int refreshFlags = 0;
-
-		MarkAsPastedData* pData = (MarkAsPastedData*)pParam;
-		if(pData)
+		if (pData)
 		{
-			int clipCount = (int)pData->ids.GetCount();
-
-			if(CGetSetOptions::m_bUpdateTimeOnPaste && 
-				pData->updateClipOrder)
+			int refreshFlags = 0;
+			const bool updateOrder = CGetSetOptions::m_bUpdateTimeOnPaste && pData->updateClipOrder;
+			if (updateOrder && CGetSetOptions::m_refreshViewAfterPasting)
+				refreshFlags |= UPDATE_AFTER_PASTE_SELECT_CLIP;
+			const int clipCount = static_cast<int>(pData->ids.GetCount());
 			{
-				if (CGetSetOptions::m_refreshViewAfterPasting)
+				CppSQLite3DB::ScopedLock dbLock(theApp.m_db);
+				theApp.m_db.execDML(_T("SAVEPOINT Ditto_MarkAsPasted"));
+				try
 				{
-					refreshFlags |= UPDATE_AFTER_PASTE_SELECT_CLIP;
-				}
-
-				for (int i = 0; i < clipCount; i++)
-				{
-					int id = pData->ids.ElementAt(i);
-					try
+					for (int i = 0; i < clipCount; ++i)
 					{
-						if (pData->pastedFromGroup)
+						const int id = pData->ids.ElementAt(i);
+						if (updateOrder)
 						{
-							CppSQLite3Query q = theApp.m_db.execQuery(_T("SELECT clipGroupOrder FROM Main ORDER BY clipGroupOrder DESC LIMIT 1"));
-
-							if (q.eof() == false)
+							// Use the clip's actual parent domain, not the maximum
+							// key in an unrelated group. Allocation and write are atomic.
+							int parentId = -1;
+							if (pData->pastedFromGroup)
 							{
-								double latestDate = q.getFloatField(_T("clipGroupOrder"));
-								latestDate += 1;
-
-								Log(StrF(_T("Setting clipId: %d, GroupOrder: %f"), id, latestDate));
-
-								theApp.m_db.execDMLEx(_T("UPDATE Main SET clipGroupOrder = %f where lID = %d;"), latestDate, id);
+								CppSQLite3Query q = theApp.m_db.execQueryEx(_T("SELECT lParentID FROM Main WHERE lID = %d"), id);
+								if (q.eof())
+									continue;
+								parentId = q.getIntField(_T("lParentID"));
 							}
+							const double order = CClip::GetNewOrder(parentId, id);
+							CppSQLite3Statement update = theApp.m_db.compileStatement(parentId >= 0 ?
+								_T("UPDATE Main SET clipGroupOrder = ? WHERE lID = ?") :
+								_T("UPDATE Main SET clipOrder = ? WHERE lID = ?"));
+							update.bind(1, order);
+							update.bind(2, id);
+							update.execDML();
 						}
-						else
-						{
-							CppSQLite3Query q = theApp.m_db.execQuery(_T("SELECT clipOrder FROM Main ORDER BY clipOrder DESC LIMIT 1"));
-
-							if (q.eof() == false)
-							{
-								double latestDate = q.getFloatField(_T("clipOrder"));
-								latestDate += 1;
-
-								Log(StrF(_T("Setting clipId: %d, order: %f"), id, latestDate));
-
-								theApp.m_db.execDMLEx(_T("UPDATE Main SET clipOrder = %f where lID = %d;"), latestDate, id);
-							}
-						}
+						theApp.m_db.execDMLEx(_T("UPDATE Main SET lastPasteDate = %d WHERE lID = %d"), (int)CTime::GetCurrentTime().GetTime(), id);
 					}
-					CATCH_SQLITE_EXCEPTION
+					theApp.m_db.execDML(_T("RELEASE Ditto_MarkAsPasted"));
 				}
-			}
-
-			try
-			{
-				for (int i = 0; i < clipCount; i++)
+				catch (...)
 				{
-					int id = pData->ids.ElementAt(i);
-					theApp.m_db.execDMLEx(_T("UPDATE Main SET lastPasteDate = %d where lID = %d;"), (int)CTime::GetCurrentTime().GetTime(), id);
+					theApp.m_db.execDML(_T("ROLLBACK TO Ditto_MarkAsPasted"));
+					theApp.m_db.execDML(_T("RELEASE Ditto_MarkAsPasted"));
+					throw;
 				}
 			}
-			CATCH_SQLITE_EXCEPTION
-
-			for (int i = 0; i < clipCount; i++)
-			{
-				int id = pData->ids.ElementAt(i);
-				theApp.RefreshClipInUI(id, refreshFlags);
-			}			
-
-			delete pData;
+			// Never notify the UI about a partially committed batch.
+			for (int i = 0; i < clipCount; ++i)
+				theApp.RefreshClipInUI(pData->ids.ElementAt(i), refreshFlags);
 			bRet = TRUE;
 		}
 	}
